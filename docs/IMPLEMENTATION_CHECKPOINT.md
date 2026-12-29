@@ -16,7 +16,7 @@ Updated: 2026-12-30
 
 ## Latest commit
 
-The first release commit is created by the delivery agent after local verification. See the repository's `main` branch for the exact SHA.
+The implementation commit is `3eb92db8c88c30257bfde718cba65cc39e0e833b`. The latest `main` release merge commit is `845b83f9a5bb8de6a0bf82eddf177543d2bfd1d7`.
 
 ## Test evidence
 
