@@ -45,6 +45,7 @@ function App() {
       video.srcObject = streamRef.current;
       video.play().catch(() => undefined);
     }
+    if (gestures.status.modelReady) gestures.start(video);
   }, []);
 
   const unlockExperience = async () => {
@@ -54,8 +55,10 @@ function App() {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } });
       streamRef.current = stream;
       if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
-      try { await gestures.initialize(); } catch { /* diagnostic state is shown below */ }
-      if (videoRef.current && gestures.status.modelReady) gestures.start(videoRef.current);
+      try { await gestures.initialize(); } catch (error) {
+        const detail = error instanceof Error ? error.message : 'Hand model initialization failed';
+        setFrame({ hands: [], timestamp: performance.now(), fps: 0, inputLatencyMs: 0, modelReady: false, error: detail });
+      }
       setStage('calibration');
     } catch (error) {
       const message = error instanceof DOMException && error.name === 'NotAllowedError' ? t('Camera permission is required to enter the instrument.', 'برای ورود به ساز، دسترسی دوربین لازم است.') : error instanceof Error ? error.message : t('Camera could not be started.', 'دوربین شروع نشد.');
@@ -82,13 +85,13 @@ function App() {
     if (stage === 'calibration') {
       const conditions = [hands.length >= 1, both, hands.some(h => h.openPalm), hands.some(h => h.fist), hands.some(h => h.pinch), both && handDistance(hands[0], hands[1]) > 0.22];
       if (conditions[calibrationStep]) { calibrationRef.current = calibrationStep + 1; setCalibrationStep(value => Math.min(5, value + 1)); }
-      if (calibrationStep >= 5) { setTimeout(() => setStage('academy'), 650); }
+      if (calibrationStep >= 5 && calibrationRef.current < 6) { calibrationRef.current = 6; setTimeout(() => setStage('academy'), 650); }
       return;
     }
     if (stage === 'academy') {
       const complete = [hands.some(h => h.pinch), hands.every(h => !h.pinch), hands.some(h => Math.abs(h.velocity.x) > .45 || Math.abs(h.velocity.y) > .45), hands.some(h => h.fist), hands.some(h => h.openPalm), both && handDistance(hands[0], hands[1]) > .2, hands.some(h => Math.abs(h.wristRotation) > .35), hands.some(h => h.velocity.y > .55 && h.indexExtended)];
       if (complete[academyStep]) { academyRef.current = academyStep + 1; setAcademyStep(value => Math.min(7, value + 1)); }
-      if (academyStep >= 7) setTimeout(() => setStage('selector'), 700);
+      if (academyStep >= 7 && academyRef.current < 8) { academyRef.current = 8; setTimeout(() => setStage('selector'), 700); }
       return;
     }
     if (stage === 'selector') {
