@@ -17,7 +17,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: Package release
-        run: tar --exclude=node_modules -czf aether-release.tgz dist Dockerfile nginx.conf docker-compose.aether.yml
+        run: tar --exclude=node_modules -czf aether-release.tgz dist Dockerfile nginx.conf docker-compose.aether.yml deploy/Caddyfile.aether
       - name: Upload and restart isolated AETHER service
         env:
           DEPLOY_HOST: ${{ secrets.AETHER_DEPLOY_HOST }}
@@ -30,4 +30,4 @@ jobs:
           printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/aether_deploy
           chmod 600 ~/.ssh/aether_deploy
           scp -o StrictHostKeyChecking=accept-new -i ~/.ssh/aether_deploy aether-release.tgz "$DEPLOY_USER@$DEPLOY_HOST:/tmp/aether-release.tgz"
-          ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/aether_deploy "$DEPLOY_USER@$DEPLOY_HOST" "set -eu; mkdir -p '$DEPLOY_PATH'; tar -xzf /tmp/aether-release.tgz -C '$DEPLOY_PATH'; cd '$DEPLOY_PATH'; docker compose -f docker-compose.aether.yml up -d --build; rm -f /tmp/aether-release.tgz"
+          ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/aether_deploy "$DEPLOY_USER@$DEPLOY_HOST" "set -eu; mkdir -p '$DEPLOY_PATH'; tar -xzf /tmp/aether-release.tgz -C '$DEPLOY_PATH'; cd '$DEPLOY_PATH'; docker compose -f docker-compose.aether.yml up -d --build; curl --fail --silent --show-error --max-time 15 http://127.0.0.1:4180/ >/dev/null; docker inspect --format='{{.State.Health.Status}}' aether | grep -Eq 'healthy|starting'; rm -f /tmp/aether-release.tgz"

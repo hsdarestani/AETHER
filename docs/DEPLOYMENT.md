@@ -13,6 +13,19 @@ The included workflow uses the following repository secrets:
 
 The server user needs Docker access. The workflow never receives or stores BeOnMeet credentials.
 
+## Dedicated Caddy site block
+
+Use the included `deploy/Caddyfile.aether` as a separate site block. The equivalent configuration is:
+
+```caddy
+aether.smarbiz.sbs {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:4180
+}
+```
+
+Validate the complete active Caddy configuration before reloading it. Keep the existing BeOnMeet site block unchanged.
+
 ## Host setup
 
 1. Create the isolated directory in `AETHER_DEPLOY_PATH`.
@@ -20,7 +33,12 @@ The server user needs Docker access. The workflow never receives or stores BeOnM
 3. Run the workflow or build locally with `docker build -t aether:latest .`.
 4. Start the isolated container with `docker compose -f docker-compose.aether.yml up -d --build`.
 5. Add a dedicated Caddy site block that proxies `aether.smarbiz.sbs` to `127.0.0.1:4180` and let Caddy issue HTTPS. Do not edit the existing BeOnMeet site block.
-6. Verify `curl -fsS https://aether.smarbiz.sbs/` and inspect the browser diagnostic panel.
+6. Validate and reload the proxy only after the AETHER container health check passes.
+7. Verify `curl -fsS https://aether.smarbiz.sbs/` and inspect the browser diagnostic panel.
+
+## Observed pre-deployment state
+
+Before AETHER deployment, `http://aether.smarbiz.sbs/` returned the stock Nginx welcome page while HTTPS returned HTTP 503 with an upstream connection failure. This is consistent with a missing or inactive TLS reverse-proxy route for AETHER. It is not evidence that the AETHER application is running.
 
 ## Rollback
 
