@@ -16,12 +16,12 @@ Updated: 2026-12-30
 
 ## Latest commit
 
-The implementation commit is `3eb92db8c88c30257bfde718cba65cc39e0e833b`. The latest `main` release merge commit is `845b83f9a5bb8de6a0bf82eddf177543d2bfd1d7`.
+The implementation commit is `3eb92db8c88c30257bfde718cba65cc39e0e833b`. The latest `main` release merge commit is `b38a0573206bcb17124826bd0d23a78d746965de`.
 
 ## Test evidence
 
 - `npm test` validates gesture math and synthetic landmark helpers.
-- `npm run lint` and `npm run build` are required before release.
+- `npm run lint` and `npm run build` pass locally and in GitHub Actions.
 - No physical camera is available in the execution environment. Real-device acceptance remains explicitly pending.
 
 ## Remaining
