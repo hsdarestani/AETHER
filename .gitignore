@@ -7,3 +7,6 @@ dist
 .DS_Store
 *.log
 *.tsbuildinfo
+public/models/hand_landmarker.task
+public/wasm/*
+!public/wasm/.gitkeep
