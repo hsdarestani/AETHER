@@ -12,30 +12,25 @@ Updated: 2026-12-30
 - Implemented six distinct instrument interaction paths and a modular Web Audio engine.
 - Added English/Persian UI and RTL support.
 - Added automated gesture mathematics tests, Docker packaging and CI/deployment workflows.
-- Added a reproducible build download for the official MediaPipe Hand Landmarker model with SHA-256 verification.
-- Added CI verification that the built model and WASM assets exist and match expected integrity checks.
 - Documented privacy, architecture, deployment and recovery steps.
 
 ## Latest commit
 
-The implementation commit is `3eb92db8c88c30257bfde718cba65cc39e0e833b`. The latest `main` release merge commit before this CI patch is `6e94fbbdb81b5894d9f77743462eb0ef8660919f`.
+The implementation commit is `3eb92db8c88c30257bfde718cba65cc39e0e833b`. The latest `main` release merge commit is `845b83f9a5bb8de6a0bf82eddf177543d2bfd1d7`.
 
 ## Test evidence
 
-- `npm ci` completes.
 - `npm test` validates gesture math and synthetic landmark helpers.
-- `npm run lint` passes.
-- `npm run build` downloads the pinned model, copies MediaPipe WASM assets and emits both under `dist`.
-- `npm run verify:build-assets` verifies the production model hash and WASM size.
-- Local model URL smoke test returned 7,819,105 bytes with SHA-256 `fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1`.
+- `npm run lint` and `npm run build` are required before release.
 - No physical camera is available in the execution environment. Real-device acceptance remains explicitly pending.
 
 ## Remaining
 
+- Add the official `hand_landmarker.task` binary to the deployment build or provide a self-hosted model URL.
 - Configure server secrets and run the deployment workflow.
 - Add the isolated Caddy site block for `aether.smarbiz.sbs`.
 - Execute the physical-camera matrix in `docs/DEPLOYMENT.md`.
 
 ## Recovery
 
-Clone the repository, run `npm ci && npm test && npm run lint && npm run build && npm run verify:build-assets`, then follow `docs/DEPLOYMENT.md`. Do not modify the BeOnMeet compose stack for AETHER.
+Clone the repository, inspect this checkpoint, place the task model in `public/models`, run `npm install && npm test && npm run build`, then follow `docs/DEPLOYMENT.md`. Do not modify the BeOnMeet compose stack for AETHER.
