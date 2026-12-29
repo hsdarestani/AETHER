@@ -1,0 +1,33 @@
+name: AETHER deploy
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Package release
+        run: tar --exclude=node_modules -czf aether-release.tgz dist Dockerfile nginx.conf docker-compose.aether.yml
+      - name: Upload and restart isolated AETHER service
+        env:
+          DEPLOY_HOST: ${{ secrets.AETHER_DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.AETHER_DEPLOY_USER }}
+          DEPLOY_KEY: ${{ secrets.AETHER_DEPLOY_SSH_KEY }}
+          DEPLOY_PATH: ${{ secrets.AETHER_DEPLOY_PATH }}
+        run: |
+          test -n "$DEPLOY_HOST" && test -n "$DEPLOY_USER" && test -n "$DEPLOY_KEY" && test -n "$DEPLOY_PATH"
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/aether_deploy
+          chmod 600 ~/.ssh/aether_deploy
+          scp -o StrictHostKeyChecking=accept-new -i ~/.ssh/aether_deploy aether-release.tgz "$DEPLOY_USER@$DEPLOY_HOST:/tmp/aether-release.tgz"
+          ssh -o StrictHostKeyChecking=accept-new -i ~/.ssh/aether_deploy "$DEPLOY_USER@$DEPLOY_HOST" "set -eu; mkdir -p '$DEPLOY_PATH'; tar -xzf /tmp/aether-release.tgz -C '$DEPLOY_PATH'; cd '$DEPLOY_PATH'; docker compose -f docker-compose.aether.yml up -d --build; rm -f /tmp/aether-release.tgz"
