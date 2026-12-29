@@ -11,6 +11,7 @@
     "lint": "tsc --noEmit",
     "download:model": "node scripts/download-mediapipe-model.mjs",
     "copy:vision": "node scripts/copy-mediapipe.mjs",
+    "verify:build-assets": "node scripts/verify-build-assets.mjs",
     "prebuild": "npm run download:model && npm run copy:vision",
     "predev": "npm run download:model && npm run copy:vision"
   },
