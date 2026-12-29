@@ -9,9 +9,10 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "tsc --noEmit",
+    "download:model": "node scripts/download-mediapipe-model.mjs",
     "copy:vision": "node scripts/copy-mediapipe.mjs",
-    "prebuild": "npm run copy:vision",
-    "predev": "npm run copy:vision"
+    "prebuild": "npm run download:model && npm run copy:vision",
+    "predev": "npm run download:model && npm run copy:vision"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "^0.10.22",
