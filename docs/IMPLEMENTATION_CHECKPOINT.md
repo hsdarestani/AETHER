@@ -12,25 +12,39 @@ Updated: 2026-12-30
 - Implemented six distinct instrument interaction paths and a modular Web Audio engine.
 - Added English/Persian UI and RTL support.
 - Added automated gesture mathematics tests, Docker packaging and CI/deployment workflows.
+- Added a reproducible build download for the official Google MediaPipe Hand Landmarker model with SHA-256 verification.
+- Added CI verification for the built model and MediaPipe WASM assets.
+- Added an isolated Caddy site snippet and a localhost health check without changing the BeOnMeet Compose stack.
 - Documented privacy, architecture, deployment and recovery steps.
 
 ## Latest commit
 
-The implementation commit is `3eb92db8c88c30257bfde718cba65cc39e0e833b`. The latest `main` release merge commit is `845b83f9a5bb8de6a0bf82eddf177543d2bfd1d7`.
+The implementation commit is `3eb92db8c88c30257bfde718cba65cc39e0e833b`. The latest `main` release merge commit is `525f5a79a1681cfc2419c7be329b00c9d1db06cc`.
 
 ## Test evidence
 
-- `npm test` validates gesture math and synthetic landmark helpers.
-- `npm run lint` and `npm run build` are required before release.
-- No physical camera is available in the execution environment. Real-device acceptance remains explicitly pending.
+- `npm ci`, `npm test`, `npm run lint`, `npm run build` and `npm run verify:build-assets` pass in the latest GitHub Actions CI run `52633863972`.
+- CI verifies the pinned model at `public/models/hand_landmarker.task` after build. The official source is Google Cloud Storage, MediaPipe Hand Landmarker float16 version 1. SHA-256 is `fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1`, with a size of 7,819,105 bytes.
+- The lockfile resolves `@mediapipe/tasks-vision` to `0.10.35`. The model format is accepted by the browser Hand Landmarker initialization path and the production asset checks pass.
+- A manual deployment run `52634410507` from `main` failed during the SSH upload step. Its log reports `ssh: Could not resolve hostname : Name or service not known`, which means `AETHER_DEPLOY_HOST` was empty or unavailable to the workflow. No server deployment or Caddy change is proven by this run.
+- Public preflight after the failed run still shows the stock Nginx page on `http://aether.smarbiz.sbs/` with HTTP 200 and 615 bytes. HTTPS and `https://aether.smarbiz.sbs/models/hand_landmarker.task` both return HTTP 503 with an upstream connection failure. The public model URL therefore does not currently return the binary.
+- No physical camera or target mobile device is available in this execution environment. Real-device acceptance remains explicitly pending. No tracking, audio, browser, or instrument acceptance is claimed from a build-only result.
+
+## Deployment status
+
+AETHER is not release-accepted and is not verified as deployed at `https://aether.smarbiz.sbs`.
+
+The remaining infrastructure blocker is access to the authorized BeOnMeet host and the four repository secrets `AETHER_DEPLOY_HOST`, `AETHER_DEPLOY_USER`, `AETHER_DEPLOY_SSH_KEY` and `AETHER_DEPLOY_PATH`. The server must still be inspected for resources, ports, Docker services, active Caddy configuration and a safe isolated deployment directory. The dedicated Caddy site block must be added only after the AETHER container passes its localhost health check.
 
 ## Remaining
 
-- Add the official `hand_landmarker.task` binary to the deployment build or provide a self-hosted model URL.
-- Configure server secrets and run the deployment workflow.
-- Add the isolated Caddy site block for `aether.smarbiz.sbs`.
-- Execute the physical-camera matrix in `docs/DEPLOYMENT.md`.
+- Populate the deployment secrets from the authorized credential store.
+- Inspect the server before making changes and deploy only `docker-compose.aether.yml` on `127.0.0.1:4180`.
+- Validate the complete active Caddy configuration, back it up, add the dedicated `aether.smarbiz.sbs` site block and reload safely.
+- Verify the live HTML, JavaScript, CSS, WASM and model responses over HTTPS.
+- Perform camera acceptance on available Android Chrome, iOS Safari and desktop browsers.
+- Exercise calibration, Gesture Academy, gesture selection, gesture switching, tracking-loss recovery, AudioContext recovery and each of the six instruments with real hands. Record device-specific evidence before release.
 
 ## Recovery
 
-Clone the repository, inspect this checkpoint, place the task model in `public/models`, run `npm install && npm test && npm run build`, then follow `docs/DEPLOYMENT.md`. Do not modify the BeOnMeet compose stack for AETHER.
+Create a fresh branch from the latest `main`, read this checkpoint and `docs/DEPLOYMENT.md`, then run `npm ci && npm test && npm run lint && npm run build && npm run verify:build-assets`. Configure the four deployment secrets through the authorized GitHub settings, rerun the deployment workflow and inspect its logs. Do not place secrets in the repository. Do not modify the BeOnMeet Compose stack. If deployment fails, preserve the current Caddy backup and stop only the isolated AETHER container before restoring its previous image or release directory.
