@@ -71,7 +71,7 @@ export function fingerExtended(points: Point3D[], tip: number, pip: number): boo
   const cosine = clamp((ax * bx + ay * by + az * bz) / (aLength * bLength), -1, 1);
   const angle = Math.acos(cosine) * 180 / Math.PI;
   const reach = distance(fingertip, mcp) / Math.max(distance(joint, mcp), 1e-5);
-  return angle >= 145 && reach >= 1.08;
+  return angle >= 138 && reach >= 1.03;
 }
 
 export function isOpenPalm(points: Point3D[]): boolean {
