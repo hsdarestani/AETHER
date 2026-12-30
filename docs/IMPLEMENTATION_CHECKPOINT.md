@@ -23,7 +23,7 @@ The implementation commit is `3eb92db8c88c30257bfde718cba65cc39e0e833b`. The lat
 
 ## Test evidence
 
-- `npm ci`, `npm test`, `npm run lint`, `npm run build` and `npm run verify:build-assets` pass in the latest GitHub Actions CI run `52633863972`.
+- `npm ci`, `npm test`, `npm run lint`, `npm run build` and `npm run verify:build-assets` passed for the implementation merge in GitHub Actions CI run `52633863972`. Documentation-only follow-up runs `52692788323`, `52693011708`, `52693298139` and `52693657208` also completed successfully.
 - CI verifies the pinned model at `public/models/hand_landmarker.task` after build. The official source is Google Cloud Storage, MediaPipe Hand Landmarker float16 version 1. SHA-256 is `fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1`, with a size of 7,819,105 bytes.
 - The lockfile resolves `@mediapipe/tasks-vision` to `0.10.35`. The pinned artifact matches the official Hand Landmarker task format used by the source code, and the production asset checks pass. Browser runtime initialization remains pending physical/browser smoke testing.
 - A manual deployment run `52634410507` from `main` failed during the SSH upload step. Its log reports `ssh: Could not resolve hostname : Name or service not known`, which means `AETHER_DEPLOY_HOST` was empty or unavailable to the workflow. No server deployment or Caddy change is proven by this run.
