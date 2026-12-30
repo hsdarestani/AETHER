@@ -109,7 +109,7 @@ function App() {
     const left = hands.find(h => h.handedness === 'Left') ?? hands[0];
     const right = hands.find(h => h.handedness === 'Right') ?? hands[1] ?? hands[0];
     const both = hands.length >= 2;
-    const screenPosition = (hand: typeof hands[number]) => {
+    const screenPosition = (hand: GestureFrame['hands'][number]) => {
       const point = canvasPoint(hand.landmarks[8], window.innerWidth, window.innerHeight, true, frame.videoWidth, frame.videoHeight);
       return {
         x: Math.min(.999, Math.max(0, point.x / window.innerWidth)),
