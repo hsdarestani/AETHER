@@ -101,3 +101,38 @@ Deploy using the dedicated BeOnMeet AETHER workflow with the intended AETHER ref
 ### Real Android device check
 
 The automated test suite covers deterministic motion trajectories, pinch hysteresis, index-joint geometry, camera crop mapping, mobile card hit targets and the complete onboarding-to-selection journey. The public Chromium test uses a synthetic camera stream; it does not simulate physical hand movement. A physical Android camera test is still required to certify the final Air Tap and pinch feel under the user's lighting, distance and device camera. The on-screen SYSTEM diagnostics can be used to see whether pinch confidence, index extension and Air Tap pulses are being emitted during that check.
+
+
+## Android field evidence — fingertip Air Tap and mobile performance — 2026-12-30
+
+Two owner-provided Android screen recordings were reviewed.
+
+### Evidence
+
+- In the Air Drums recording, the camera and MediaPipe model were ready, the hand was intermittently detected, and `Index Extended` was YES in several frames. `Air Tap Event` remained NO in the sampled frames and the diagnostic downward velocity remained approximately `0.00`.
+- The same recording showed tracking cadence fluctuating roughly between 9 and 17 FPS during active use, with input latency around 70–121 ms in several sampled frames.
+- In the Academy recording, the Swipe step was visible as step 03/08 and eventually advanced to Grab 04/08. Hand detection intermittently dropped to 0/2; tracking cadence ranged from approximately 6 to 31 FPS and latency reached approximately 184 ms.
+- The recording does not show the final Air Tap tutorial step; it shows the Swipe step and its eventual transition to Grab.
+
+### Root causes confirmed in source
+
+- Motion history for both swipe and Air Tap was sampled from landmark 0 (wrist). Air Tap is a fingertip action; the index tip can travel down while the wrist/palm remains nearly stationary. The old sample source therefore missed the movement the user was performing.
+- Mobile camera capture requested 1280×720, imposing unnecessary inference load on the Android browser.
+
+### Fix merged and deployed
+
+- AETHER PR [#14](https://github.com/hsdarestani/AETHER/pull/14), merged commit `a45820af61557f83025add0df8878f24d769cf8b`.
+- Preserve wrist trajectory for whole-hand swipes and spatial control; add independent index-tip (landmark 8) trajectory and velocity for Air Tap.
+- Air Tap now evaluates the index fingertip trajectory while the index is extended.
+- SYSTEM diagnostics now report index fingertip downward velocity, not wrist velocity.
+- Mobile capture is capped at 640×480 and 30 FPS; larger screens retain 1280×720.
+- Regression test verifies that a downward fingertip tap is detected even if the wrist is stationary.
+
+### Verification
+
+- AETHER PR CI [52791248822](https://github.com/hsdarestani/AETHER/actions/runs/52791248822): success (tests, TypeScript lint, production build and build-asset verification).
+- AETHER main CI [52791375232](https://github.com/hsdarestani/AETHER/actions/runs/52791375232): success.
+- Production deployment and post-deployment Chromium acceptance [52791521143](https://github.com/hsdarestani/beonmeet/actions/runs/52791521143): success.
+- Deployment checked out exact AETHER source commit `a45820af61557f83025add0df8878f24d769cf8b`; the isolated container and dedicated Nginx route were validated, and public HTML, MediaPipe model and WASM assets were verified.
+
+A fresh physical Android recording after this deployment is still needed to confirm the improvement under the owner's actual camera and lighting. The synthetic-camera browser acceptance validates the public app/model/WASM loading and application flow, not physical fingertip biomechanics.
