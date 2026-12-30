@@ -19,7 +19,7 @@ Updated: 2026-12-30
 
 ## Latest commit
 
-The implementation commit is `3eb92db8c88c30257bfde718cba65cc39e0e833b`. The latest AETHER release merge commit is `525f5a79a1681cfc2419c7be329b00c9d1db06cc`. The latest `main` checkpoint commit is `2268403d5c8a688a75356aead35443b9d074155d`.
+The implementation commit is `3eb92db8c88c30257bfde718cba65cc39e0e833b`. The latest AETHER release merge commit is `525f5a79a1681cfc2419c7be329b00c9d1db06cc`. The deployment-readiness checkpoint was merged in commits `2268403d5c8a688a75356aead35443b9d074155d` and `24f086cad0df8c99a8dba36e10ba606609e289f2`.
 
 ## Test evidence
 
