@@ -18,7 +18,7 @@ type Listener = (frame: GestureFrame) => void;
 interface HandMotionState {
   samples: MotionSample[];
   velocity: Point3D;
-  pinchActive: boolean;
+  active: boolean;
   enterFrames: number;
   releaseFrames: number;
   lastAirTapAt: number;
@@ -29,7 +29,7 @@ interface HandMotionState {
 const initialMotionState = (): HandMotionState => ({
   samples: [],
   velocity: { x: 0, y: 0, z: 0 },
-  pinchActive: false,
+  active: false,
   enterFrames: 0,
   releaseFrames: 0,
   lastAirTapAt: Number.NEGATIVE_INFINITY,
