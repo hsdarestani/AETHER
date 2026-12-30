@@ -8,7 +8,8 @@ import {
   createInitialInstrumentSelectionProgress,
   createInitialOnboardingProgress,
   enterNextOnboardingStage,
-  getNextOnboardingStage
+  getNextOnboardingStage,
+  type InstrumentSelectionBounds
 } from '../src/onboarding';
 
 type HandOptions = Partial<Omit<TrackedHand, 'landmarks'>> & {
@@ -42,6 +43,8 @@ function makeHand(options: HandOptions = {}): TrackedHand {
     fist: false,
     indexExtended: false,
     wristRotation: 0,
+    airTap: false,
+    swipe: false,
     ...tracked
   };
 }
@@ -66,12 +69,12 @@ const calibrationFrames = [
 const academyFrames = [
   makeFrame(makeHand({ pinch: true })),
   makeFrame(makeHand()),
-  makeFrame(makeHand({ velocity: { x: 0.6, y: 0, z: 0 } })),
+  makeFrame(makeHand({ swipe: true, velocity: { x: 0.6, y: 0, z: 0 } })),
   makeFrame(makeHand({ fist: true })),
   makeFrame(makeHand({ openPalm: true })),
   makeFrame(makeHand({ wristX: 0.3 }), makeHand({ wristX: 0.55, handedness: 'Left' })),
   makeFrame(makeHand({ wristRotation: 0.4 })),
-  makeFrame(makeHand({ velocity: { x: 0, y: 0.6, z: 0 }, indexExtended: true }))
+  makeFrame(makeHand({ airTap: true, velocity: { x: 0, y: 0.6, z: 0 }, indexExtended: true }))
 ];
 
 describe('AETHER onboarding state machine', () => {
@@ -136,34 +139,46 @@ describe('AETHER onboarding state machine', () => {
     progress = enterNextOnboardingStage(progress);
     expect(progress.stage).toBe('selector');
 
+    const bounds: InstrumentSelectionBounds = { left:20, top:300, width:350, height:300, columns:2, viewportWidth:390, viewportHeight:844 };
+    // This camera point maps to the centre of the first mobile card after the mirrored 16:9 crop.
+    const handX = 1 - ((107.5 + 555) / 1500);
+    const handY = 375 / 844;
     let selection = createInitialInstrumentSelectionProgress();
-    let selected: string | undefined;
-    for (let frame = 0; frame < 9; frame += 1) {
-      const result = advanceInstrumentSelection(
-        selection,
-        makeFrame(makeHand({ pinch: true, indexX: 0.95, indexY: 0.2 })),
-        2000 + frame * 16
-      );
-      selection = result.progress;
-      selected = result.selected ?? selected;
-    }
-
-    expect(selected).toBe('strings');
-    expect(selection.dwellFrames).toBe(0);
-    expect(selection.lastSelectedAt).toBeGreaterThan(0);
+    const sample = makeFrame(makeHand({ pinch:true, indexX:handX, indexY:handY }));
+    sample.videoWidth = 1280;
+    sample.videoHeight = 720;
+    selection = advanceInstrumentSelection(selection,sample,2000,bounds).progress;
+    expect(selection.hoveredIndex).toBe(0);
+    expect(selection.dwellStartedAt).toBe(2000);
+    expect(advanceInstrumentSelection(selection,sample,2100,bounds).selected).toBeUndefined();
+    const completed = advanceInstrumentSelection(selection,sample,2220,bounds);
+    expect(completed.selected).toBe('strings');
+    expect(completed.progress.dwellStartedAt).toBeNull();
+    expect(completed.progress.lastSelectedAt).toBe(2220);
   });
 
-  it('requires a pinch hold on the same instrument before selecting', () => {
+  it('maps all six mobile cards in a two-column, three-row grid', () => {
+    const bounds: InstrumentSelectionBounds = { left:20, top:300, width:350, height:300, columns:2, viewportWidth:390, viewportHeight:844 };
+    const handX = 1 - ((282.5 + 555) / 1500);
+    const handY = 550 / 844;
+    const sample = makeFrame(makeHand({ pinch:true, indexX:handX, indexY:handY }));
+    sample.videoWidth = 1280;
+    sample.videoHeight = 720;
     let selection = createInitialInstrumentSelectionProgress();
-    for (let frame = 0; frame < 8; frame += 1) {
-      const result = advanceInstrumentSelection(
-        selection,
-        makeFrame(makeHand({ pinch: false, indexX: 0.95, indexY: 0.2 })),
-        2000 + frame * 16
-      );
+    selection = advanceInstrumentSelection(selection,sample,2000,bounds).progress;
+    expect(selection.hoveredIndex).toBe(5);
+    expect(advanceInstrumentSelection(selection,sample,2220,bounds).selected).toBe('conductor');
+  });
+
+  it('requires a pinch hold inside the actual card grid before selecting', () => {
+    const bounds: InstrumentSelectionBounds = { left:20, top:300, width:350, height:300, columns:2, viewportWidth:390, viewportHeight:844 };
+    const sample = makeFrame(makeHand({ pinch:false, indexX:.95, indexY:.2 }));
+    let selection = createInitialInstrumentSelectionProgress();
+    for (let time = 2000; time < 2400; time += 40) {
+      const result = advanceInstrumentSelection(selection,sample,time,bounds);
       selection = result.progress;
       expect(result.selected).toBeUndefined();
     }
-    expect(selection.dwellFrames).toBe(0);
+    expect(selection.dwellStartedAt).toBeNull();
   });
 });
