@@ -109,6 +109,13 @@ function App() {
     const left = hands.find(h => h.handedness === 'Left') ?? hands[0];
     const right = hands.find(h => h.handedness === 'Right') ?? hands[1] ?? hands[0];
     const both = hands.length >= 2;
+    const screenPosition = (hand: typeof hands[number]) => {
+      const point = canvasPoint(hand.landmarks[8], window.innerWidth, window.innerHeight, true, frame.videoWidth, frame.videoHeight);
+      return {
+        x: Math.min(.999, Math.max(0, point.x / window.innerWidth)),
+        y: Math.min(.999, Math.max(0, point.y / window.innerHeight))
+      };
+    }
     if (stage === 'calibration' || stage === 'academy') {
       const current = onboardingRef.current;
       if (current.stage !== stage) onboardingRef.current = { ...current, stage };
@@ -146,7 +153,7 @@ function App() {
       if (!soundOn) return;
       if (selected === 'strings') {
         const firstHand = left ?? hands[0];
-        const secondHand = right ?? hands[1];
+        const secondHand = right !== firstHand ? right : hands.find(hand => hand !== firstHand);
         const bothPinching = Boolean(both && firstHand && secondHand && firstHand !== secondHand && firstHand.pinch && secondHand.pinch);
 
         if (bothPinching && firstHand && secondHand && !draftRef.current) {
@@ -174,7 +181,7 @@ function App() {
       } else if (selected === 'piano') {
         hands.forEach((hand, index) => {
           if (hand.indexExtended && hand.airTap === true) {
-            const x = 1 - hand.landmarks[8].x;
+            const { x } = screenPosition(hand);
             const key = Math.min(11, Math.max(0, Math.floor(x * 12)));
             triggerOnce(`piano-${index}-${key}`, 110, () => audio.note(60 + key, Math.min(1, .5 + Math.max(.25, hand.velocity.y) / 2), 'piano'));
           }
@@ -182,17 +189,20 @@ function App() {
       } else if (selected === 'drums') {
         hands.forEach((hand, index) => {
           if (hand.indexExtended && hand.airTap === true) {
-            const x = 1 - hand.landmarks[8].x;
-            const y = hand.landmarks[8].y;
+            const { x, y } = screenPosition(hand);
             const kind = y > .64 ? 36 : x < .33 ? 42 : x > .66 ? 46 : 38;
             triggerOnce(`drum-${index}`, 100, () => audio.note(kind, Math.min(1, .45 + Math.max(.25, hand.velocity.y) / 2), 'drums'));
           }
         });
       } else if (selected === 'theremin') {
         const pitchHand = right ?? hands[0]; const volumeHand = left ?? hands[1];
-        if (pitchHand && volumeHand) audio.updateTheremin(160 + (1 - pitchHand.landmarks[8].x) * 780, Math.max(0, 1 - volumeHand.landmarks[8].y), pitchHand.velocity.x);
+        if (pitchHand && volumeHand) {
+          const pitchPoint = screenPosition(pitchHand);
+          const volumePoint = screenPosition(volumeHand);
+          audio.updateTheremin(160 + pitchPoint.x * 780, Math.max(0, 1 - volumePoint.y), pitchHand.velocity.x);
+        }
       } else if (selected === 'synth') {
-        hands.forEach((hand, index) => { if (hand.pinch) { const x = 1 - hand.landmarks[8].x; const scale = [0,2,4,7,9,12]; const note = 60 + scale[Math.min(scale.length-1, Math.floor(x * scale.length))]; triggerOnce(`synth-${index}`, 180, () => audio.note(note, .6 + hand.pinchStrength * .35, 'synth', .42)); } });
+        hands.forEach((hand, index) => { if (hand.pinch) { const { x } = screenPosition(hand); const scale = [0,2,4,7,9,12]; const note = 60 + scale[Math.min(scale.length-1, Math.floor(x * scale.length))]; triggerOnce(`synth-${index}`, 180, () => audio.note(note, .6 + hand.pinchStrength * .35, 'synth', .42)); } });
       } else if (selected === 'conductor') {
         const open = hands.filter(h => h.openPalm).length; const closed = hands.filter(h => h.fist).length;
         if (open && !closed) audio.startConductor(70 + Math.round(Math.abs((right?.velocity.x ?? 0)) * 35), Math.min(1, .45 + open * .2));
