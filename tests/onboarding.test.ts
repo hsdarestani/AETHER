@@ -37,6 +37,7 @@ function makeHand(options: HandOptions = {}): TrackedHand {
     confidence: 1,
     timestamp: 0,
     velocity: { x: 0, y: 0, z: 0 },
+    indexVelocity: { x: 0, y: 0, z: 0 },
     pinch: false,
     pinchStrength: 0,
     openPalm: false,
@@ -74,7 +75,7 @@ const academyFrames = [
   makeFrame(makeHand({ openPalm: true })),
   makeFrame(makeHand({ wristX: 0.3 }), makeHand({ wristX: 0.55, handedness: 'Left' })),
   makeFrame(makeHand({ wristRotation: 0.4 })),
-  makeFrame(makeHand({ airTap: true, velocity: { x: 0, y: 0.6, z: 0 }, indexExtended: true }))
+  makeFrame(makeHand({ airTap: true, velocity: { x: 0, y: 0, z: 0 }, indexVelocity: { x: 0, y: 0.6, z: 0 }, indexExtended: true }))
 ];
 
 describe('AETHER onboarding state machine', () => {

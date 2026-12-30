@@ -84,6 +84,17 @@ describe('gesture mathematics and stable gesture events', () => {
     expect(detectDownwardAirTap(samples,300,true,200)).toBe(false);
   });
 
+  it('detects a tap from the index fingertip even when the wrist stays still', () => {
+    const wristSamples = motionSamples([
+      {x:.45,y:.55},{x:.45,y:.55},{x:.45,y:.55},{x:.45,y:.55},{x:.45,y:.55}
+    ]);
+    const indexTipSamples = motionSamples([
+      {x:.45,y:.25},{x:.45,y:.27},{x:.46,y:.31},{x:.46,y:.36},{x:.46,y:.41}
+    ]);
+    expect(detectDownwardAirTap(wristSamples,160,true)).toBe(false);
+    expect(detectDownwardAirTap(indexTipSamples,160,true)).toBe(true);
+  });
+
   it('does not classify a stationary hand as an air tap or swipe', () => {
     const samples = motionSamples([{x:.4,y:.3},{x:.4,y:.3},{x:.4,y:.3},{x:.4,y:.3},{x:.4,y:.3}]);
     expect(detectDownwardAirTap(samples,160,true)).toBe(false);

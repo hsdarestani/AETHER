@@ -10,7 +10,10 @@ export interface HandSample {
   timestamp: number;
 }
 export interface TrackedHand extends HandSample {
+  /** Wrist/palm motion, used for whole-hand swipes and spatial control. */
   velocity: Point3D;
+  /** Index fingertip motion, used for taps and percussive actions. */
+  indexVelocity: Point3D;
   pinch: boolean;
   pinchStrength: number;
   openPalm: boolean;
