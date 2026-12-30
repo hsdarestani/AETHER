@@ -1,4 +1,4 @@
-import { handDistance } from './instruments/geometry';
+import { canvasPoint, handDistance } from './instruments/geometry';
 import { INSTRUMENTS } from './instruments/instruments';
 import type { GestureFrame, InstrumentId } from './types';
 
@@ -85,7 +85,7 @@ export const academySteps: readonly GestureInstruction[] = [
     faTitle: 'حرکت سریع',
     instruction: 'Move one hand quickly in any direction.',
     faInstruction: 'یکی از دست‌ها را در هر جهتی سریع حرکت دهید.',
-    matches: frame => frame.hands.some(hand => Math.abs(hand.velocity.x) > 0.45 || Math.abs(hand.velocity.y) > 0.45)
+    matches: frame => frame.hands.some(hand => hand.swipe === true)
   },
   {
     id: 'grab',
@@ -125,7 +125,7 @@ export const academySteps: readonly GestureInstruction[] = [
     faTitle: 'ضربه در هوا',
     instruction: 'Move your hand downward while keeping your index finger extended.',
     faInstruction: 'در حالی که انگشت اشاره باز است، دست را به سمت پایین حرکت دهید.',
-    matches: frame => frame.hands.some(hand => hand.velocity.y > 0.55 && hand.indexExtended)
+    matches: frame => frame.hands.some(hand => hand.airTap === true)
   }
 ];
 
@@ -173,9 +173,19 @@ export function enterNextOnboardingStage(progress: OnboardingProgress): Onboardi
   return nextStage ? { ...progress, stage: nextStage } : progress;
 }
 
+export interface InstrumentSelectionBounds {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  columns: number;
+  viewportWidth: number;
+  viewportHeight: number;
+}
+
 export interface InstrumentSelectionProgress {
   hoveredIndex: number;
-  dwellFrames: number;
+  dwellStartedAt: number | null;
   lastSelectedAt: number;
 }
 
@@ -185,40 +195,66 @@ export interface InstrumentSelectionUpdate {
 }
 
 export function createInitialInstrumentSelectionProgress(): InstrumentSelectionProgress {
-  return { hoveredIndex: 0, dwellFrames: 0, lastSelectedAt: 0 };
+  return { hoveredIndex: -1, dwellStartedAt: null, lastSelectedAt: Number.NEGATIVE_INFINITY };
 }
 
-/** Mirrors the existing index-point + pinch-and-hold instrument selector. */
+/**
+ * Selects against the actual responsive card-grid rectangle. This keeps the
+ * camera pointer aligned with CSS object-fit:cover and the 2-column mobile grid.
+ */
 export function advanceInstrumentSelection(
   progress: InstrumentSelectionProgress,
   frame: GestureFrame,
-  now: number
+  now: number,
+  bounds: InstrumentSelectionBounds | null
 ): InstrumentSelectionUpdate {
   const hands = frame.hands;
-  const pointerHand = hands.find(hand => hand.handedness === 'Right') ?? hands[1] ?? hands[0];
+  const pointerHand = hands.find(hand => hand.pinch)
+    ?? hands.find(hand => hand.handedness === 'Right' && hand.indexExtended)
+    ?? hands.find(hand => hand.indexExtended)
+    ?? hands.find(hand => hand.handedness === 'Right')
+    ?? hands[0];
   const pointer = pointerHand?.landmarks[8];
 
-  if (!pointerHand || !pointer) {
-    return { progress: { ...progress, dwellFrames: 0 } };
+  if (!pointerHand || !pointer || !bounds || bounds.width <= 0 || bounds.height <= 0) {
+    return { progress: { ...progress, hoveredIndex: -1, dwellStartedAt: null } };
   }
 
-  const x = 1 - pointer.x;
-  const y = pointer.y;
-  const column = Math.min(2, Math.max(0, Math.floor(x * 3)));
-  const row = y > 0.48 ? 1 : 0;
-  const index = Math.min(INSTRUMENTS.length - 1, row * 3 + column);
+  const screenPoint = canvasPoint(
+    pointer,
+    bounds.viewportWidth,
+    bounds.viewportHeight,
+    true,
+    frame.videoWidth,
+    frame.videoHeight
+  );
+  const localX = (screenPoint.x - bounds.left) / bounds.width;
+  const localY = (screenPoint.y - bounds.top) / bounds.height;
+  if (localX < 0 || localX > 1 || localY < 0 || localY > 1) {
+    return { progress: { ...progress, hoveredIndex: -1, dwellStartedAt: null } };
+  }
+
+  const columns = Math.max(1, Math.min(INSTRUMENTS.length, Math.round(bounds.columns)));
+  const rows = Math.ceil(INSTRUMENTS.length / columns);
+  const column = Math.min(columns - 1, Math.floor(localX * columns));
+  const row = Math.min(rows - 1, Math.floor(localY * rows));
+  const index = Math.min(INSTRUMENTS.length - 1, row * columns + column);
 
   if (!pointerHand.pinch) {
-    return { progress: { ...progress, hoveredIndex: index, dwellFrames: 0 } };
+    return { progress: { ...progress, hoveredIndex: index, dwellStartedAt: null } };
   }
 
-  const dwellFrames = index === progress.hoveredIndex ? progress.dwellFrames + 1 : 0;
-  if (dwellFrames > 8 && now - progress.lastSelectedAt > 900) {
+  if (index !== progress.hoveredIndex) {
+    return { progress: { ...progress, hoveredIndex: index, dwellStartedAt: now } };
+  }
+
+  const dwellStartedAt = progress.dwellStartedAt ?? now;
+  if (now - dwellStartedAt >= 220 && now - progress.lastSelectedAt >= 800) {
     return {
-      progress: { hoveredIndex: index, dwellFrames: 0, lastSelectedAt: now },
+      progress: { hoveredIndex: index, dwellStartedAt: null, lastSelectedAt: now },
       selected: INSTRUMENTS[index].id
     };
   }
 
-  return { progress: { ...progress, hoveredIndex: index, dwellFrames } };
+  return { progress: { ...progress, hoveredIndex: index, dwellStartedAt } };
 }
