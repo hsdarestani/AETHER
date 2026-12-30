@@ -73,3 +73,34 @@ button { font: inherit; color: inherit; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (max-width: 680px) { .topline { padding: 18px 17px; }.hud { left: 17px; right: 17px; top: 66px; font-size: 8px; }.hud-right span { display: none; }.onboarding-panel { padding: 22px; }.instrument-grid { grid-template-columns: repeat(2,1fr); }.instrument-card { min-height: 145px; }.selector-panel { top: 52%; max-height: calc(100dvh - 120px); overflow: auto; }.performance-hint { bottom: 18px; font-size: 8px; }.performance-hint small { font-size: 7px; }.diagnostics { right: 14px; top: 96px; width: 205px; } }
 @media (max-height: 650px) { .entry-copy h1 { font-size: 76px; }.selector-panel { padding: 18px; }.instrument-card { min-height: 125px; }.instrument-card strong { margin-top: 14px; } }
+
+
+/* Onboarding feedback: keep the current gesture and detection state legible on touch-sized screens. */
+.progress-meta { display: flex; justify-content: space-between; align-items: center; margin-top: 24px; color: rgba(224,242,245,.5); font: 9px 'DM Mono', monospace; letter-spacing: .12em; }
+.progress-line { height: 2px; margin: 9px 0 14px; border-radius: 2px; overflow: hidden; }
+.progress-line span { border-radius: inherit; }
+.gesture-feedback { display: flex; align-items: center; gap: 10px; min-height: 34px; color: rgba(231,242,242,.68); font: 10px/1.45 'DM Mono', monospace; letter-spacing: .025em; }
+.gesture-feedback i { display: inline-block; flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: #8d9294; box-shadow: 0 0 0 4px rgba(141,146,148,.1); }
+.gesture-feedback.detected { color: rgba(220,250,244,.94); }
+.gesture-feedback.detected i { background: #a4e6b3; box-shadow: 0 0 0 4px rgba(164,230,179,.12), 0 0 14px rgba(164,230,179,.65); }
+.academy-panel { min-height: 0; }
+.academy-panel .gesture-orbit { width: 96px; height: 96px; margin: 16px auto 10px; }
+.selector-panel .gesture-feedback { margin-top: 16px; }
+
+@media (max-width: 680px) {
+  .onboarding-panel { width: calc(100vw - 24px); top: 54%; max-height: calc(100dvh - 112px); padding: 18px; overflow-y: auto; overscroll-behavior: contain; }
+  .onboarding-panel h2 { margin: 14px 0 8px; font-size: clamp(23px, 6.6vw, 32px); }
+  .onboarding-panel p { margin: 8px 0; font-size: 13px; line-height: 1.45; }
+  .progress-meta { margin-top: 17px; font-size: 8px; }
+  .progress-line { height: 3px; margin: 8px 0 10px; }
+  .gesture-feedback { min-height: 32px; font-size: 9px; line-height: 1.5; }
+  .model-state { min-height: 28px; font-size: 8px; line-height: 1.4; }
+  .academy-panel .gesture-orbit { width: 72px; height: 72px; margin: 10px auto; }
+  .quiet-button { min-height: 36px; padding: 8px 12px; }
+  .selector-panel .gesture-feedback { margin-top: 12px; }
+}
+
+@media (max-height: 650px) {
+  .onboarding-panel { top: 55%; max-height: calc(100dvh - 94px); overflow-y: auto; }
+  .academy-panel .gesture-orbit { width: 64px; height: 64px; margin: 8px auto; }
+}
