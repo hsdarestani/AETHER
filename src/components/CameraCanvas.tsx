@@ -47,7 +47,7 @@ export function CameraCanvas({ frame, drawLayer, showLandmarks = true, onVideo }
         ctx.shadowColor = color;
         ctx.shadowBlur = 5 * pixelRatio;
 
-        const points = hand.landmarks.map(point => canvasPoint(point, width, height, true));
+        const points = hand.landmarks.map(point => canvasPoint(point, width, height, true, video.videoWidth, video.videoHeight));
         const links = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[0,9],[9,10],[10,11],[11,12],[0,13],[13,14],[14,15],[15,16],[0,17],[17,18],[18,19],[19,20],[5,9],[9,13],[13,17]];
         links.forEach(([a,b]) => {
           const start = points[a];
@@ -74,7 +74,7 @@ export function CameraCanvas({ frame, drawLayer, showLandmarks = true, onVideo }
         });
 
         const wrist = points[0];
-        const gesture = hand.pinch ? 'PINCH' : hand.fist ? 'FIST' : hand.openPalm ? 'OPEN PALM' : 'TRACKING';
+        const gesture = hand.airTap ? 'AIR TAP' : hand.swipe ? 'SWIPE' : hand.pinch ? `PINCH ${Math.round(hand.pinchStrength * 100)}%` : hand.fist ? 'FIST' : hand.openPalm ? 'OPEN PALM' : hand.indexExtended ? 'INDEX' : 'TRACKING';
         ctx.shadowBlur = 0;
         ctx.fillStyle = 'rgba(244,252,253,.94)';
         ctx.font = `${Math.max(10 * pixelRatio, width / 180)}px "DM Mono", monospace`;

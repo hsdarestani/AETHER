@@ -16,6 +16,10 @@ export interface TrackedHand extends HandSample {
   openPalm: boolean;
   fist: boolean;
   indexExtended: boolean;
+  /** One-frame pulse emitted after a stable downward index-finger trajectory. */
+  airTap?: boolean;
+  /** One-frame pulse emitted after a stable short swipe trajectory. */
+  swipe?: boolean;
   wristRotation: number;
 }
 export interface GestureFrame {
@@ -24,6 +28,9 @@ export interface GestureFrame {
   fps: number;
   inputLatencyMs: number;
   modelReady: boolean;
+  /** Source video dimensions, used to align the mirrored overlay with object-fit: cover. */
+  videoWidth?: number;
+  videoHeight?: number;
   error?: string;
 }
 export interface CalibrationState {

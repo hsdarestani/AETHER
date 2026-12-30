@@ -1,14 +1,45 @@
 import { FilesetResolver, HandLandmarker, type HandLandmarkerResult } from '@mediapipe/tasks-vision';
 import type { GestureFrame, Point3D, TrackedHand } from '../types';
-import { fingerExtended, isFist, isOpenPalm, normalizedVelocity, pinchStrength, wristRotation } from './landmarks';
+import {
+  detectDownwardAirTap,
+  detectSwipe,
+  estimateMotion,
+  fingerExtended,
+  isFist,
+  isOpenPalm,
+  pinchStrength,
+  updatePinchState,
+  wristRotation,
+  type MotionSample
+} from './landmarks';
 
 type Listener = (frame: GestureFrame) => void;
 
-interface PreviousHand { point: Point3D; timestamp: number; }
+interface HandMotionState {
+  samples: MotionSample[];
+  velocity: Point3D;
+  active: boolean;
+  enterFrames: number;
+  releaseFrames: number;
+  lastAirTapAt: number;
+  lastSwipeAt: number;
+  lastSeenAt: number;
+}
+
+const initialMotionState = (): HandMotionState => ({
+  samples: [],
+  velocity: { x: 0, y: 0, z: 0 },
+  active: false,
+  enterFrames: 0,
+  releaseFrames: 0,
+  lastAirTapAt: Number.NEGATIVE_INFINITY,
+  lastSwipeAt: Number.NEGATIVE_INFINITY,
+  lastSeenAt: 0
+});
 
 export class GestureEngine {
   private landmarker: HandLandmarker | null = null;
-  private previous = new Map<string, PreviousHand>();
+  private previous = new Map<string, HandMotionState>();
   private listeners = new Set<Listener>();
   private lastFrameAt = performance.now();
   private modelReady = false;
@@ -49,7 +80,7 @@ export class GestureEngine {
       if (video.readyState >= 2 && video.currentTime !== this.lastVideoTime) {
         this.lastVideoTime = video.currentTime;
         const result = this.landmarker!.detectForVideo(video, now);
-        this.emit(result, now);
+        this.emit(result, now, video.videoWidth, video.videoHeight);
       }
       requestAnimationFrame(loop);
     };
@@ -58,32 +89,68 @@ export class GestureEngine {
 
   stop() { this.running = false; this.previous.clear(); }
 
-  private emit(result: HandLandmarkerResult, now: number) {
+  private emit(result: HandLandmarkerResult, now: number, videoWidth: number, videoHeight: number) {
     const delta = now - this.lastFrameAt;
     const hands: TrackedHand[] = result.landmarks.map((landmarks, i) => {
       const points = landmarks as Point3D[];
       const handedness = result.handednesses[i]?.[0]?.displayName === 'Left' ? 'Left' : result.handednesses[i]?.[0]?.displayName === 'Right' ? 'Right' : 'Unknown';
-      const key = `${handedness}-${i}`;
+      const key = handedness === 'Unknown' ? `Unknown-${i}` : handedness;
+      const stored = this.previous.get(key);
+      const prior = stored && now - stored.lastSeenAt <= 350 ? stored : initialMotionState();
       const current = points[0];
-      const previous = this.previous.get(key);
-      const velocity = normalizedVelocity(current, previous?.point, now - (previous?.timestamp ?? now));
-      this.previous.set(key, { point: current, timestamp: now });
-      const pinch = pinchStrength(points);
+      const samples = [
+        ...prior.samples.filter(sample => now - sample.timestamp <= 260),
+        { point: current, timestamp: now }
+      ];
+      const motion = estimateMotion(samples, now, 150);
+      const alpha = 0.62;
+      const velocity = {
+        x: prior.velocity.x * (1 - alpha) + motion.velocity.x * alpha,
+        y: prior.velocity.y * (1 - alpha) + motion.velocity.y * alpha,
+        z: prior.velocity.z * (1 - alpha) + motion.velocity.z * alpha
+      };
+      const strength = pinchStrength(points);
+      const pinchState = updatePinchState(prior, strength);
+      const indexIsExtended = fingerExtended(points, 8, 6);
+      const airTap = detectDownwardAirTap(samples, now, indexIsExtended, prior.lastAirTapAt);
+      const swipe = detectSwipe(samples, now, prior.lastSwipeAt);
+
+      this.previous.set(key, {
+        samples,
+        velocity,
+        ...pinchState,
+        lastAirTapAt: airTap ? now : prior.lastAirTapAt,
+        lastSwipeAt: swipe ? now : prior.lastSwipeAt,
+        lastSeenAt: now
+      });
+
       return {
         landmarks: points,
         handedness,
         confidence: result.handednesses[i]?.[0]?.score ?? 0,
         timestamp: now,
         velocity,
-        pinch: pinch > 0.72,
-        pinchStrength: pinch,
+        pinch: pinchState.active,
+        pinchStrength: strength,
         openPalm: isOpenPalm(points),
         fist: isFist(points),
-        indexExtended: fingerExtended(points, 8, 6),
+        indexExtended: indexIsExtended,
+        airTap,
+        swipe,
         wristRotation: wristRotation(points)
       };
     });
-    const frame: GestureFrame = { hands, timestamp: now, fps: delta > 0 ? 1000 / delta : 0, inputLatencyMs: Math.max(0, performance.now() - now), modelReady: this.modelReady, error: this.error };
+
+    const frame: GestureFrame = {
+      hands,
+      timestamp: now,
+      fps: delta > 0 ? 1000 / delta : 0,
+      inputLatencyMs: Math.max(0, performance.now() - now),
+      modelReady: this.modelReady,
+      videoWidth,
+      videoHeight,
+      error: this.error
+    };
     this.lastFrameAt = now;
     this.listeners.forEach(listener => listener(frame));
   }
