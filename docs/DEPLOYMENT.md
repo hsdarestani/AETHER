@@ -48,3 +48,12 @@ The workflow still supports the preferred `workflow_dispatch` trigger. A guarded
 Pinch uses two-frame hysteresis; swipe and downward Air Tap use short multi-frame trajectories; index extension uses joint angle plus reach. The overlay and instrument hit zones now apply the same mirrored `object-fit: cover` transform, and selector targeting follows the actual responsive card-grid bounds and CSS column count. Piano, drums, synth and theremin use those same screen coordinates.
 
 The diagnostic panel can be opened from SYSTEM and reports pinch confidence, pinch active state, index extension, Air Tap event and downward velocity. Automated and synthetic-camera browser checks passed, but they do not replace a real Android hand-camera test.
+
+
+## Android field-evidence follow-up — 2026-12-30
+
+Owner-provided Android recordings exposed a second Air Tap issue after the earlier gesture release: the engine measured motion from wrist landmark 0 even though the Air Tap action is performed by moving the index fingertip. The recording showed `Index Extended = YES`, `Air Tap Event = NO`, and wrist-derived downward velocity near zero. It also showed mobile inference cadence falling to 6–17 FPS in several moments and latency reaching 184 ms.
+
+AETHER PR [#14](https://github.com/hsdarestani/AETHER/pull/14) merged as `a45820af61557f83025add0df8878f24d769cf8b`. The engine now keeps wrist motion for whole-hand gestures and a separate index-tip trajectory/velocity for Air Tap. The mobile camera is capped at 640×480 / 30 FPS; desktop capture remains 1280×720. The SYSTEM diagnostic now shows fingertip downward velocity.
+
+AETHER CI [52791248822](https://github.com/hsdarestani/AETHER/actions/runs/52791248822) and main CI [52791375232](https://github.com/hsdarestani/AETHER/actions/runs/52791375232) passed. Production deployment and post-deployment Chromium acceptance [52791521143](https://github.com/hsdarestani/beonmeet/actions/runs/52791521143) passed and deployed the exact AETHER source commit above. A real-device recording after deployment is still required for final physical-camera confirmation.
