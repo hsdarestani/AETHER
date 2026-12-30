@@ -72,7 +72,9 @@ function App() {
     setInitializing(true); setCameraError('');
     try {
       await audio.unlock();
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } } });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: window.matchMedia('(max-width: 760px)').matches
+         ? { facingMode: 'user', width: { ideal: 640, max: 640 }, height: { ideal: 480, max: 480 }, frameRate: { ideal: 30, max: 30 } }
+         : { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
       streamRef.current = stream;
       if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
       try { await gestures.initialize(); } catch (error) {
@@ -369,7 +371,7 @@ function Diagnostics({ frame, t }: { frame:GestureFrame|null; t:(en:string,fa:st
     <div><span>{t('Pinch active', 'نیشگون فعال')}</span><b>{hand?.pinch ? 'YES' : 'NO'}</b></div>
     <div><span>{t('Index extended', 'اشاره باز')}</span><b>{hand?.indexExtended ? 'YES' : 'NO'}</b></div>
     <div><span>{t('Air tap event', 'ضربه هوایی')}</span><b>{hand?.airTap ? 'YES' : 'NO'}</b></div>
-    <div><span>{t('Down velocity', 'سرعت رو به پایین')}</span><b>{hand ? hand.velocity.y.toFixed(2) : '—'}</b></div>
+    <div><span>{t('Index down velocity', 'سرعت انگشت اشاره به پایین')}</span><b>{hand ? hand.indexVelocity.y.toFixed(2) : '—'}</b></div>
     <div><span>{t('Tracking FPS', 'فریم ردیابی')}</span><b>{Math.round(frame?.fps ?? 0)}</b></div>
     <div><span>{t('Input latency', 'تأخیر ورودی')}</span><b>{Math.round(frame?.inputLatencyMs ?? 0)} ms</b></div>
     {frame?.error && <p>{frame.error}</p>}
