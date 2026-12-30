@@ -2,17 +2,24 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CameraCanvas } from './components/CameraCanvas';
 import { AudioEngine } from './audio/AudioEngine';
 import { GestureEngine } from './gesture/GestureEngine';
-import { canvasPoint, handDistance, nearestSegmentDistance } from './instruments/geometry';
+import { canvasPoint, nearestSegmentDistance } from './instruments/geometry';
+import {
+  advanceInstrumentSelection,
+  advanceOnboarding,
+  academySteps,
+  calibrationSteps,
+  createInitialInstrumentSelectionProgress,
+  createInitialOnboardingProgress,
+  enterNextOnboardingStage,
+  getNextOnboardingStage,
+  type GestureInstruction
+} from './onboarding';
 import { INSTRUMENTS, instrumentById } from './instruments/instruments';
 import type { AppStage, GestureFrame, InstrumentId, Language, Point3D } from './types';
 import './styles.css';
 
 const audio = new AudioEngine();
 const gestures = new GestureEngine();
-const academy = [
-  ['Pinch', 'Bring thumb and index together.'], ['Release', 'Open the pinch and let the gesture settle.'], ['Swipe', 'Move one hand decisively across the frame.'], ['Grab', 'Close the hand into a deliberate fist.'], ['Open palm', 'Extend all four fingers.'], ['Hand distance', 'Move both hands apart.'], ['Wrist rotation', 'Turn your wrist slowly.'], ['Air tap', 'Drive your index finger down, then release.']
-] as const;
-
 function App() {
   const [language, setLanguage] = useState<Language>('en');
   const [stage, setStage] = useState<AppStage>('entry');
@@ -31,13 +38,21 @@ function App() {
   const frameRef = useRef<GestureFrame | null>(null);
   const draftRef = useRef<{ a: Point3D; startedAt: number } | null>(null);
   const lastTriggerRef = useRef(new Map<string, number>());
-  const selectorDwellRef = useRef(0);
-  const lastSelectorRef = useRef(0);
-  const calibrationRef = useRef(0);
-  const academyRef = useRef(0);
+  const onboardingRef = useRef(createInitialOnboardingProgress());
+  const selectionRef = useRef(createInitialInstrumentSelectionProgress());
+  const transitionTimerRef = useRef<number | null>(null);
+  const transitionScheduledRef = useRef(false);
 
   const t = (en: string, fa: string) => language === 'fa' ? fa : en;
   const currentInstrument = useMemo(() => instrumentById(selected), [selected]);
+
+  const skipAcademy = () => {
+    if (transitionTimerRef.current !== null) window.clearTimeout(transitionTimerRef.current);
+    transitionTimerRef.current = null;
+    transitionScheduledRef.current = false;
+    onboardingRef.current = { ...onboardingRef.current, stage: 'selector' };
+    setStage('selector');
+  };
 
   const attachVideo = useCallback((video: HTMLVideoElement) => {
     videoRef.current = video;
@@ -68,7 +83,14 @@ function App() {
 
   useEffect(() => {
     const off = gestures.onFrame(next => { frameRef.current = next; setFrame(next); });
-    return () => { off(); gestures.stop(); streamRef.current?.getTracks().forEach(track => track.stop()); audio.stopTheremin(); audio.stopConductor(); };
+    return () => {
+      off();
+      gestures.stop();
+      streamRef.current?.getTracks().forEach(track => track.stop());
+      if (transitionTimerRef.current !== null) window.clearTimeout(transitionTimerRef.current);
+      audio.stopTheremin();
+      audio.stopConductor();
+    };
   }, []);
 
   const triggerOnce = (key: string, delay: number, action: () => void) => {
@@ -82,33 +104,35 @@ function App() {
     const left = hands.find(h => h.handedness === 'Left') ?? hands[0];
     const right = hands.find(h => h.handedness === 'Right') ?? hands[1] ?? hands[0];
     const both = hands.length >= 2;
-    if (stage === 'calibration') {
-      const conditions = [hands.length >= 1, both, hands.some(h => h.openPalm), hands.some(h => h.fist), hands.some(h => h.pinch), both && handDistance(hands[0], hands[1]) > 0.22];
-      if (conditions[calibrationStep]) { calibrationRef.current = calibrationStep + 1; setCalibrationStep(value => Math.min(5, value + 1)); }
-      if (calibrationStep >= 5 && calibrationRef.current < 6) { calibrationRef.current = 6; setTimeout(() => setStage('academy'), 650); }
-      return;
-    }
-    if (stage === 'academy') {
-      const complete = [hands.some(h => h.pinch), hands.every(h => !h.pinch), hands.some(h => Math.abs(h.velocity.x) > .45 || Math.abs(h.velocity.y) > .45), hands.some(h => h.fist), hands.some(h => h.openPalm), both && handDistance(hands[0], hands[1]) > .2, hands.some(h => Math.abs(h.wristRotation) > .35), hands.some(h => h.velocity.y > .55 && h.indexExtended)];
-      if (complete[academyStep]) { academyRef.current = academyStep + 1; setAcademyStep(value => Math.min(7, value + 1)); }
-      if (academyStep >= 7 && academyRef.current < 8) { academyRef.current = 8; setTimeout(() => setStage('selector'), 700); }
+    if (stage === 'calibration' || stage === 'academy') {
+      const current = onboardingRef.current;
+      if (current.stage !== stage) onboardingRef.current = { ...current, stage };
+      const progress = advanceOnboarding(onboardingRef.current, frame);
+      if (progress !== onboardingRef.current) {
+        onboardingRef.current = progress;
+        setCalibrationStep(progress.calibrationStep);
+        setAcademyStep(progress.academyStep);
+
+        const nextStage = getNextOnboardingStage(progress);
+        if (nextStage && !transitionScheduledRef.current) {
+          transitionScheduledRef.current = true;
+          transitionTimerRef.current = window.setTimeout(() => {
+            onboardingRef.current = enterNextOnboardingStage(onboardingRef.current);
+            transitionScheduledRef.current = false;
+            transitionTimerRef.current = null;
+            setStage(nextStage);
+          }, nextStage === 'academy' ? 650 : 700);
+        }
+      }
       return;
     }
     if (stage === 'selector') {
-      const pointer = right?.landmarks[8];
-      if (pointer) {
-        const x = 1 - pointer.x; const y = pointer.y;
-        const col = Math.min(2, Math.max(0, Math.floor(x * 3)));
-        const row = y > .48 ? 1 : 0;
-        const index = Math.min(INSTRUMENTS.length - 1, row * 3 + col);
-        setHoveredInstrument(index);
-        if (right.pinch) {
-          const now = performance.now();
-          if (index === hoveredInstrument) selectorDwellRef.current += 1; else selectorDwellRef.current = 0;
-          if (selectorDwellRef.current > 8 && now - lastSelectorRef.current > 900) {
-            lastSelectorRef.current = now; setSelected(INSTRUMENTS[index].id); setStage('performance'); selectorDwellRef.current = 0;
-          }
-        } else selectorDwellRef.current = 0;
+      const selection = advanceInstrumentSelection(selectionRef.current, frame, performance.now());
+      selectionRef.current = selection.progress;
+      setHoveredInstrument(selection.progress.hoveredIndex);
+      if (selection.selected) {
+        setSelected(selection.selected);
+        setStage('performance');
       }
       return;
     }
@@ -144,7 +168,7 @@ function App() {
         if (closed || !hands.length) audio.stopConductor();
       }
     }
-  }, [frame, stage, calibrationStep, academyStep, selected, strings, soundOn, hoveredInstrument]);
+  }, [frame, stage, selected, strings, soundOn]);
 
   const drawLayer = useCallback((ctx: CanvasRenderingContext2D, width: number, height: number) => {
     if (stage !== 'performance') return;
@@ -166,18 +190,94 @@ function App() {
   return <div className={`aether-app ${language === 'fa' ? 'rtl' : ''}`}>
     <header className="topline"><div className="wordmark">AETHER<span> / 01</span></div><div className="top-actions"><button className="text-button" onClick={() => setLanguage(language === 'en' ? 'fa' : 'en')}>{language === 'en' ? 'فا' : 'EN'}</button>{stage !== 'entry' && <button className={`status-dot ${frame?.modelReady ? 'online' : ''}`} onClick={() => setDiagnostic(value => !value)} aria-label="Toggle diagnostics"><i />{t('SYSTEM', 'سیستم')}</button>}</div></header>
     {stage === 'entry' && <main className="entry-screen"><div className="entry-ghost">A</div><div className="entry-copy"><div className="eyebrow">CAMERA / GESTURE / SOUND</div><h1>AETHER</h1><p>{t('Music exists beyond matter.', 'موسیقی فراتر از ماده وجود دارد.')}</p><button className="primary-action" onClick={unlockExperience} disabled={initializing}>{initializing ? t('INITIALIZING', 'در حال آماده‌سازی') : t('ENTER EXPERIENCE', 'ورود به تجربه')}<span>↗</span></button>{cameraError && <p className="error-message">{cameraError}</p>}<div className="privacy-note">{t('Local processing · No footage leaves this device', 'پردازش محلی · هیچ تصویری از دستگاه خارج نمی‌شود')}</div></div></main>}
-    {stage !== 'entry' && <main className="experience"><CameraCanvas frame={frame} drawLayer={drawLayer} showLandmarks={stage !== 'performance' || diagnostic} onVideo={attachVideo} /><div className="hud"><div className="hud-left"><span className="record-mark"><i />{t('LIVE SPACE', 'فضای زنده')}</span>{stage === 'performance' && <><span className="hud-separator" /><span className="instrument-tag">{currentInstrument.number} / {language === 'fa' ? currentInstrument.faName : currentInstrument.name}</span></>}</div><div className="hud-right"><span>{frame?.hands.length ?? 0} {t('HANDS', 'دست')}</span><span className="hud-separator" /><button className="text-button" onClick={() => { setSoundOn(value => !value); if (soundOn) audio.setOutput(0); else audio.setOutput(.62); }}>{soundOn ? 'AUDIO ON' : 'AUDIO OFF'}</button></div></div>{stage === 'calibration' && <Calibration step={calibrationStep} modelReady={Boolean(frame?.modelReady)} error={frame?.error} t={t} />}{stage === 'academy' && <Academy step={academyStep} t={t} onSkip={() => setStage('selector')} />}{stage === 'selector' && <Selector hovered={hoveredInstrument} t={t} />}{stage === 'performance' && <PerformanceHint instrument={currentInstrument} t={t} />}{diagnostic && <Diagnostics frame={frame} t={t} />}</main>}
+    {stage !== 'entry' && <main className="experience"><CameraCanvas frame={frame} drawLayer={drawLayer} showLandmarks={stage !== 'performance' || diagnostic} onVideo={attachVideo} /><div className="hud"><div className="hud-left"><span className="record-mark"><i />{t('LIVE SPACE', 'فضای زنده')}</span>{stage === 'performance' && <><span className="hud-separator" /><span className="instrument-tag">{currentInstrument.number} / {language === 'fa' ? currentInstrument.faName : currentInstrument.name}</span></>}</div><div className="hud-right"><span>{frame?.hands.length ?? 0} {t('HANDS', 'دست')}</span><span className="hud-separator" /><button className="text-button" onClick={() => { setSoundOn(value => !value); if (soundOn) audio.setOutput(0); else audio.setOutput(.62); }}>{soundOn ? 'AUDIO ON' : 'AUDIO OFF'}</button></div></div>{stage === 'calibration' && <Calibration step={calibrationStep} frame={frame} t={t} />}{stage === 'academy' && <Academy step={academyStep} frame={frame} t={t} onSkip={skipAcademy} />}{stage === 'selector' && <Selector hovered={hoveredInstrument} frame={frame} t={t} />}{stage === 'performance' && <PerformanceHint instrument={currentInstrument} t={t} />}{diagnostic && <Diagnostics frame={frame} t={t} />}</main>}
   </div>;
 }
 
-function Calibration({ step, modelReady, error, t }: { step: number; modelReady: boolean; error?: string; t: (en:string,fa:string)=>string }) {
-  const items = ['Position yourself in front of the camera.', 'Raise both hands.', 'Open and close your fingers.', 'Perform a pinch gesture.', 'Move your hands apart.'];
-  const fa = ['مقابل دوربین قرار بگیرید.', 'هر دو دست را بالا بیاورید.', 'انگشت‌ها را باز و بسته کنید.', 'حرکت نیشگون را انجام دهید.', 'دست‌ها را از هم دور کنید.'];
-  return <section className="onboarding-panel"><div className="panel-kicker">CALIBRATION / {String(step + 1).padStart(2,'0')}—05</div><h2>{t('Let the space learn you.', 'اجازه دهید فضا شما را بشناسد.')}</h2><p>{t(items[Math.min(step,4)], fa[Math.min(step,4)])}</p><div className="progress-line"><span style={{ width: `${(Math.min(step,5) / 5) * 100}%` }} /></div><div className="model-state"><i className={modelReady ? 'ready' : ''} />{modelReady ? t('Hand tracking active', 'ردیابی دست فعال است') : error ? t('Hand model unavailable — add the self-hosted task file', 'مدل دست در دسترس نیست — فایل self-hosted را اضافه کنید') : t('Loading hand tracking…', 'در حال بارگذاری ردیابی دست…')}</div></section>;
+function StepProgress({ step, total, label }: { step: number; total: number; label: string }) {
+  const completed = Math.min(step, total);
+  return <>
+    <div className="progress-meta"><span>{label}</span><span>{completed}/{total}</span></div>
+    <div className="progress-line" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={completed}>
+      <span style={{ width: String((completed / total) * 100) + '%' }} />
+    </div>
+  </>;
 }
-function Academy({ step, t, onSkip }: { step:number; t:(en:string,fa:string)=>string; onSkip:()=>void }) { const item = academy[Math.min(step,academy.length-1)]; return <section className="onboarding-panel academy-panel"><div className="panel-kicker">GESTURE ACADEMY / {String(step + 1).padStart(2,'0')}—08</div><h2>{t(item[0], item[0])}</h2><p>{t(item[1], item[1])}</p><div className="gesture-orbit"><span className="orbit-dot" /><span className="orbit-dot second" /></div><button className="quiet-button" onClick={onSkip}>{t('Skip academy', 'عبور از آموزش')}</button></section>; }
-function Selector({ hovered, t }: { hovered:number; t:(en:string,fa:string)=>string }) { return <section className="selector-panel"><div className="panel-kicker">INSTRUMENT ARRAY / PINCH TO SELECT</div><h2>{t('Choose what the air becomes.', 'انتخاب کنید هوا به چه چیزی تبدیل شود.')}</h2><div className="instrument-grid">{INSTRUMENTS.map((item,index)=><div className={`instrument-card ${hovered === index ? 'hovered' : ''}`} key={item.id} style={{'--accent':item.accent} as React.CSSProperties}><span>{item.number}</span><strong>{t(item.name,item.faName)}</strong><small>{t(item.description,item.description)}</small><em>{hovered === index ? t('PINCH TO ENTER', 'نیشگون برای ورود') : item.hint}</em></div>)}</div><div className="selector-foot">{t('Point with your index finger · Pinch and hold', 'با انگشت اشاره اشاره کنید · نیشگون را نگه دارید')}</div></section>; }
-function PerformanceHint({ instrument, t }: { instrument: typeof INSTRUMENTS[number]; t:(en:string,fa:string)=>string }) { return <div className="performance-hint"><span className="hint-line" />{t(instrument.hint, instrument.hint)}<span className="hint-line" /><small>{t('Open palm + upward sweep to change instrument', 'کف دست باز + حرکت رو به بالا برای تغییر ساز')}</small></div>; }
+
+function GestureFeedback({ frame, instruction, complete, t }: {
+  frame: GestureFrame | null;
+  instruction?: GestureInstruction;
+  complete: boolean;
+  t: (en: string, fa: string) => string;
+}) {
+  const handCount = frame?.hands.length ?? 0;
+  const detected = Boolean(frame && instruction?.matches(frame));
+  const message = complete
+    ? t('Gesture sequence complete · continuing…', 'مجموعه حرکت‌ها کامل شد · در حال ادامه…')
+    : !frame
+      ? t('Waiting for camera frames…', 'در انتظار دریافت تصویر دوربین…')
+      : !frame.modelReady
+        ? t('Hand tracking is not ready yet.', 'ردیابی دست هنوز آماده نیست.')
+        : handCount === 0
+          ? t('No hands detected · move into the camera view.', 'دستی شناسایی نشد · دست خود را در کادر دوربین قرار دهید.')
+          : detected
+            ? t('Gesture detected · advancing.', 'حرکت شناسایی شد · در حال رفتن به مرحله بعد.')
+            : t(String(handCount) + (handCount === 1 ? ' hand detected · perform the highlighted gesture.' : ' hands detected · perform the highlighted gesture.'), String(handCount) + ' دست شناسایی شد · حرکت نمایش‌داده‌شده را انجام دهید.');
+
+  return <div className={'gesture-feedback ' + (detected || complete ? 'detected' : '')} role="status" aria-live="polite">
+    <i />
+    <span>{message}</span>
+  </div>;
+}
+
+function Calibration({ step, frame, t }: { step: number; frame: GestureFrame | null; t: (en:string,fa:string)=>string }) {
+  const total = calibrationSteps.length;
+  const item = calibrationSteps[Math.min(step, total - 1)];
+  return <section className="onboarding-panel">
+    <div className="panel-kicker">CALIBRATION / {String(Math.min(step + 1, total)).padStart(2,'0')}—{String(total).padStart(2,'0')}</div>
+    <h2>{t('Let the space learn you.', 'اجازه دهید فضا شما را بشناسد.')}</h2>
+    <p>{t(item.instruction, item.faInstruction)}</p>
+    <StepProgress step={step} total={total} label={t('CALIBRATION PROGRESS', 'پیشرفت کالیبراسیون')} />
+    <GestureFeedback frame={frame} instruction={step < total ? item : undefined} complete={step >= total} t={t} />
+    <div className="model-state"><i className={frame?.modelReady ? 'ready' : ''} />{frame?.modelReady ? t('Hand tracking active', 'ردیابی دست فعال است') : frame?.error ? t('Hand model unavailable — add the self-hosted task file', 'مدل دست در دسترس نیست — فایل self-hosted را اضافه کنید') : t('Loading hand tracking…', 'در حال بارگذاری ردیابی دست…')}</div>
+  </section>;
+}
+
+function Academy({ step, frame, t, onSkip }: { step:number; frame:GestureFrame|null; t:(en:string,fa:string)=>string; onSkip:()=>void }) {
+  const total = academySteps.length;
+  const item = academySteps[Math.min(step, total - 1)];
+  return <section className="onboarding-panel academy-panel">
+    <div className="panel-kicker">GESTURE ACADEMY / {String(Math.min(step + 1, total)).padStart(2,'0')}—{String(total).padStart(2,'0')}</div>
+    <h2>{t(item.title, item.faTitle)}</h2>
+    <p>{t(item.instruction, item.faInstruction)}</p>
+    <StepProgress step={step} total={total} label={t('ACADEMY PROGRESS', 'پیشرفت آموزش حرکت‌ها')} />
+    <GestureFeedback frame={frame} instruction={step < total ? item : undefined} complete={step >= total} t={t} />
+    <div className="gesture-orbit"><span className="orbit-dot" /><span className="orbit-dot second" /></div>
+    <button className="quiet-button" onClick={onSkip}>{t('Skip academy', 'عبور از آموزش')}</button>
+  </section>;
+}
+
+function Selector({ hovered, frame, t }: { hovered:number; frame:GestureFrame|null; t:(en:string,fa:string)=>string }) {
+  const handCount = frame?.hands.length ?? 0;
+  const pinching = Boolean(frame?.hands.some(hand => hand.pinch));
+  const feedback = handCount === 0
+    ? t('No hands detected · move into the camera view.', 'دستی شناسایی نشد · دست خود را در کادر دوربین قرار دهید.')
+    : pinching
+      ? t('Pinch detected · keep holding to select.', 'نیشگون شناسایی شد · برای انتخاب نگه دارید.')
+      : t('Point with your index finger, then pinch and hold.', 'با انگشت اشاره اشاره کنید و سپس نیشگون را نگه دارید.');
+  return <section className="selector-panel">
+    <div className="panel-kicker">INSTRUMENT ARRAY / PINCH TO SELECT</div>
+    <h2>{t('Choose what the air becomes.', 'انتخاب کنید هوا به چه چیزی تبدیل شود.')}</h2>
+    <div className="instrument-grid">{INSTRUMENTS.map((item,index)=><div className={'instrument-card ' + (hovered === index ? 'hovered' : '')} key={item.id} style={{'--accent':item.accent} as React.CSSProperties}><span>{item.number}</span><strong>{t(item.name,item.faName)}</strong><small>{t(item.description,item.description)}</small><em>{hovered === index ? t('PINCH TO ENTER', 'نیشگون برای ورود') : item.hint}</em></div>)}</div>
+    <div className="gesture-feedback" role="status" aria-live="polite"><i /><span>{feedback}</span></div>
+    <div className="selector-foot">{t('Point with your index finger · Pinch and hold', 'با انگشت اشاره اشاره کنید · نیشگون را نگه دارید')}</div>
+  </section>;
+}
+
+function PerformanceHint({ instrument, t }: { instrument: typeof INSTRUMENTS[number]; t:(en:string,fa:string)=>string }) {
+  return <div className="performance-hint"><span className="hint-line" />{t(instrument.hint, instrument.hint)}<span className="hint-line" /><small>{t('Open palm + upward sweep to change instrument', 'کف دست باز + حرکت رو به بالا برای تغییر ساز')}</small></div>;
+}
+
 function Diagnostics({ frame, t }: { frame:GestureFrame|null; t:(en:string,fa:string)=>string }) { return <aside className="diagnostics"><div className="panel-kicker">DIAGNOSTIC / LOCAL ONLY</div><div><span>{t('Camera', 'دوربین')}</span><b className="ok">ACTIVE</b></div><div><span>{t('Hand model', 'مدل دست')}</span><b className={frame?.modelReady ? 'ok' : 'warn'}>{frame?.modelReady ? 'READY' : 'ERROR'}</b></div><div><span>{t('Detected hands', 'دست‌های شناسایی‌شده')}</span><b>{frame?.hands.length ?? 0} / 2</b></div><div><span>{t('Tracking FPS', 'فریم ردیابی')}</span><b>{Math.round(frame?.fps ?? 0)}</b></div><div><span>{t('Input latency', 'تأخیر ورودی')}</span><b>{Math.round(frame?.inputLatencyMs ?? 0)} ms</b></div>{frame?.error && <p>{frame.error}</p>}</aside>; }
 function drawKeyboard(ctx:CanvasRenderingContext2D,w:number,h:number){const y=h*.78, keyW=w/12;ctx.save();ctx.globalAlpha=.78;for(let i=0;i<12;i++){ctx.fillStyle=i%12===1||i%12===3||i%12===6||i%12===8||i%12===10?'rgba(15,18,21,.8)':'rgba(220,233,238,.17)';ctx.strokeStyle='rgba(220,250,255,.75)';ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(i*keyW+2,y,keyW-4,h-y-20,3);ctx.fill();ctx.stroke();}ctx.restore();}
 function drawDrums(ctx:CanvasRenderingContext2D,w:number,h:number){const zones=[['KICK',.22,.72,50],['SNARE',.5,.65,36],['HAT',.78,.53,30],['CYMBAL',.78,.28,42],['TOM',.28,.38,40]];ctx.save();zones.forEach(([label,x,y,r])=>{const px=Number(x)*w,py=Number(y)*h,rad=Number(r)*Math.min(w,h)/700;ctx.strokeStyle='rgba(234,216,185,.82)';ctx.fillStyle='rgba(234,216,185,.06)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(px,py,rad,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.fillStyle='rgba(235,240,240,.72)';ctx.font=`${Math.max(10,w/110)}px monospace`;ctx.textAlign='center';ctx.fillText(String(label),px,py+rad+18);});ctx.restore();}

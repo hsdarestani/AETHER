@@ -9,6 +9,8 @@ interface Props {
   onVideo?: (video: HTMLVideoElement) => void;
 }
 
+const FINGER_TIPS = new Set([4, 8, 12, 16, 20]);
+
 export function CameraCanvas({ frame, drawLayer, showLandmarks = true, onVideo }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -17,27 +19,70 @@ export function CameraCanvas({ frame, drawLayer, showLandmarks = true, onVideo }
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas) return;
-    const width = canvas.clientWidth * devicePixelRatio;
-    const height = canvas.clientHeight * devicePixelRatio;
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2.5);
+    const width = canvas.clientWidth * pixelRatio;
+    const height = canvas.clientHeight * pixelRatio;
     if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.clearRect(0, 0, width, height);
+
     if (showLandmarks && frame) {
       frame.hands.forEach(hand => {
         ctx.save();
-        ctx.strokeStyle = hand.handedness === 'Left' ? 'rgba(177,239,255,.82)' : 'rgba(237,221,189,.78)';
-        ctx.fillStyle = ctx.strokeStyle;
-        ctx.lineWidth = Math.max(1, devicePixelRatio * 1.15);
-        hand.landmarks.forEach((point, index) => {
-          const p = canvasPoint(point, width, height, true);
-          ctx.beginPath(); ctx.arc(p.x, p.y, index === 8 ? 4 * devicePixelRatio : 2 * devicePixelRatio, 0, Math.PI * 2); ctx.fill();
-        });
+        const color = hand.pinch
+          ? 'rgba(255,218,165,.98)'
+          : hand.openPalm
+            ? 'rgba(169,245,248,.98)'
+            : hand.fist
+              ? 'rgba(207,190,255,.96)'
+              : hand.handedness === 'Left'
+                ? 'rgba(177,239,255,.92)'
+                : 'rgba(237,221,189,.9)';
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = Math.max(2 * pixelRatio, width / 720);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 5 * pixelRatio;
+
+        const points = hand.landmarks.map(point => canvasPoint(point, width, height, true));
         const links = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[0,9],[9,10],[10,11],[11,12],[0,13],[13,14],[14,15],[15,16],[0,17],[17,18],[18,19],[19,20],[5,9],[9,13],[13,17]];
-        links.forEach(([a,b]) => { const p1=canvasPoint(hand.landmarks[a],width,height,true), p2=canvasPoint(hand.landmarks[b],width,height,true); ctx.beginPath(); ctx.moveTo(p1.x,p1.y); ctx.lineTo(p2.x,p2.y); ctx.stroke(); });
+        links.forEach(([a,b]) => {
+          const start = points[a];
+          const end = points[b];
+          ctx.beginPath();
+          ctx.moveTo(start.x, start.y);
+          ctx.lineTo(end.x, end.y);
+          ctx.stroke();
+        });
+
+        points.forEach((point, index) => {
+          const radius = index === 8 ? 6.5 * pixelRatio : FINGER_TIPS.has(index) ? 4.2 * pixelRatio : 2.5 * pixelRatio;
+          ctx.beginPath();
+          ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+          ctx.fill();
+          if (index === 8) {
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = 'rgba(4,10,12,.92)';
+            ctx.lineWidth = 1.5 * pixelRatio;
+            ctx.stroke();
+            ctx.strokeStyle = color;
+            ctx.shadowBlur = 5 * pixelRatio;
+          }
+        });
+
+        const wrist = points[0];
+        const gesture = hand.pinch ? 'PINCH' : hand.fist ? 'FIST' : hand.openPalm ? 'OPEN PALM' : 'TRACKING';
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = 'rgba(244,252,253,.94)';
+        ctx.font = `${Math.max(10 * pixelRatio, width / 180)}px "DM Mono", monospace`;
+        ctx.fillText(gesture, wrist.x + 12 * pixelRatio, Math.max(16 * pixelRatio, wrist.y - 12 * pixelRatio));
         ctx.restore();
       });
     }
+
     drawLayer?.(ctx, width, height);
   }, [frame, drawLayer, showLandmarks]);
   return <div className="camera-canvas">
