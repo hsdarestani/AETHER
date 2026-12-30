@@ -1,50 +1,66 @@
 # AETHER implementation checkpoint
 
-Updated: 2026-12-30
+Updated: 2026-12-30 09:31 UTC
 
 ## Completed
 
-- Created an independent `hsdarestani/AETHER` application architecture.
-- Implemented full-screen camera initialization with explicit permission failure messaging.
-- Integrated MediaPipe Hand Landmarker with two-hand detection, handedness, confidence, 21 landmarks, velocity, pinch, open palm, fist, wrist rotation and local diagnostic state.
-- Added calibration and Gesture Academy flows driven by actual frame observations.
-- Added gesture-based instrument selection and open-palm upward-sweep switching.
-- Implemented six distinct instrument interaction paths and a modular Web Audio engine.
-- Added English/Persian UI and RTL support.
-- Added automated gesture mathematics tests, Docker packaging and CI/deployment workflows.
-- Added a reproducible build download for the official Google MediaPipe Hand Landmarker model with SHA-256 verification.
-- Added CI verification for the built model and MediaPipe WASM assets.
-- Added an isolated Caddy site snippet and a localhost health check without changing the BeOnMeet Compose stack.
-- Documented privacy, architecture, deployment and recovery steps.
+- Independent AETHER camera-only musical application with MediaPipe Hand Landmarker and six instrument interaction paths.
+- Calibration and Gesture Academy now use one deterministic, frame-driven state machine.
+- All six calibration instructions and all eight Academy instructions are paired with the exact predicates that advance them.
+- Final-step completion is consumed once, displays the correct 100% progress state, and transitions to the next stage exactly once.
+- Academy release requires a visible hand and no active pinch, preventing an empty camera frame from satisfying the release gesture.
+- Instrument selection retains the existing index-point plus pinch-and-hold interaction.
+- Hand landmarks, fingertip markers, recognized gesture labels and live detection feedback have improved visibility on mobile.
+- English/Persian UI and RTL support remain intact. Camera-only musical interaction and the existing audio engine are preserved.
 
-## Latest commit
+## Latest source release
 
-The implementation commit is `3eb92db8c88c30257bfde718cba65cc39e0e833b`. The latest AETHER release merge commit is `525f5a79a1681cfc2419c7be329b00c9d1db06cc`. The deployment-readiness checkpoint was merged in commits `2268403d5c8a688a75356aead35443b9d074155d` and `24f086cad0df8c99a8dba36e10ba606609e289f2`.
+- AETHER PR: [#12](https://github.com/hsdarestani/AETHER/pull/12)
+- Production source merge commit: `b223684aa9841ec856d7d421cbb7e9f8721594f2`
+- PR head commit tested: `bee5ecd8741edc8950790c5317c25f75411179b2`
+- Changed files: `src/App.tsx`, `src/onboarding.ts`, `src/components/CameraCanvas.tsx`, `src/styles.css`, `tests/onboarding.test.ts`.
 
 ## Test evidence
 
-- `npm ci`, `npm test`, `npm run lint`, `npm run build` and `npm run verify:build-assets` passed for the implementation merge in GitHub Actions CI run `52633863972`. Documentation-only follow-up runs `52692788323`, `52693011708`, `52693298139` and `52693657208` also completed successfully.
-- CI verifies the pinned model at `public/models/hand_landmarker.task` after build. The official source is Google Cloud Storage, MediaPipe Hand Landmarker float16 version 1. SHA-256 is `fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1`, with a size of 7,819,105 bytes.
-- The lockfile resolves `@mediapipe/tasks-vision` to `0.10.35`. The pinned artifact matches the official Hand Landmarker task format used by the source code, and the production asset checks pass. Browser runtime initialization remains pending physical/browser smoke testing.
-- A manual deployment run `52634410507` from `main` failed during the SSH upload step. Its log reports `ssh: Could not resolve hostname : Name or service not known`, which means `AETHER_DEPLOY_HOST` was empty or unavailable to the workflow. No server deployment or Caddy change is proven by this run.
-- Public preflight after the failed run still shows the stock Nginx page on `http://aether.smarbiz.sbs/` with HTTP 200 and 615 bytes. HTTPS and `https://aether.smarbiz.sbs/models/hand_landmarker.task` both return HTTP 503 with an upstream connection failure. The public model URL therefore does not currently return the binary.
-- No physical camera or target mobile device is available in this execution environment. Real-device acceptance remains explicitly pending. No tracking, audio, browser, or instrument acceptance is claimed from a build-only result.
+- AETHER PR CI run [52720789799](https://github.com/hsdarestani/AETHER/actions/runs/52720789799): success.
+- AETHER main push CI run [52721125910](https://github.com/hsdarestani/AETHER/actions/runs/52721125910): success.
+- Verified steps: `npm ci`, `npm test`, `npm run lint`, `npm run build`, and `npm run verify:build-assets`.
+- Regression tests cover all six calibration steps, all eight Academy steps, the two final-step transitions, the no-hand release edge case, and the complete journey through pinch-and-hold instrument selection.
+- The official MediaPipe Hand Landmarker task asset remains pinned at 7,819,105 bytes with SHA-256 `fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1`.
 
-## Deployment status
+## Production deployment
 
-AETHER is not release-accepted and is not verified as deployed at `https://aether.smarbiz.sbs`.
+Production was deployed through the established BeOnMeet workflow, [Deploy isolated AETHER service](https://github.com/hsdarestani/beonmeet/actions/workflows/deploy-aether.yml).
 
-The remaining infrastructure blocker is access to the authorized BeOnMeet host and the four repository secrets `AETHER_DEPLOY_HOST`, `AETHER_DEPLOY_USER`, `AETHER_DEPLOY_SSH_KEY` and `AETHER_DEPLOY_PATH`. The server must still be inspected for resources, ports, Docker services, active Caddy configuration and a safe isolated deployment directory. The dedicated Caddy site block must be added only after the AETHER container passes its localhost health check.
+- Workflow run [52701894000, attempt 2](https://github.com/hsdarestani/beonmeet/actions/runs/52701894000): success.
+- The workflow checked out AETHER `main` at the exact production source commit `b223684aa9841ec856d7d421cbb7e9f8721594f2`.
+- Build and upload completed; the isolated AETHER container was recreated and started.
+- The dedicated Nginx route was loaded and validated. The served certificate SAN is `DNS:aether.smarbiz.sbs`.
+- `nginx -t` passed, the AETHER container was confirmed running, the model endpoint matched the pinned 7,819,105-byte artifact and SHA-256, and the WASM endpoint exceeded 1 MB.
+- The deployment workflow emitted `AETHER_ISOLATED_DEPLOYMENT_VERIFIED`.
+- The BeOnMeet Compose stack was not modified.
 
-## Remaining
+## Live production browser acceptance
 
-- Populate the deployment secrets from the authorized credential store.
-- Inspect the server before making changes and deploy only `docker-compose.aether.yml` on `127.0.0.1:4180`.
-- Validate the complete active Caddy configuration, back it up, add the dedicated `aether.smarbiz.sbs` site block and reload safely.
-- Verify the live HTML, JavaScript, CSS, WASM and model responses over HTTPS.
-- Perform camera acceptance on available Android Chrome, iOS Safari and desktop browsers.
-- Exercise calibration, Gesture Academy, gesture selection, gesture switching, tracking-loss recovery, AudioContext recovery and each of the six instruments with real hands. Record device-specific evidence before release.
+- Browser acceptance run [52721633519](https://github.com/hsdarestani/beonmeet/actions/runs/52721633519): success.
+- Chromium loaded `https://aether.smarbiz.sbs/`, loaded the WASM and model assets with HTTP 200, initialized the synthetic camera and hand-tracking model, and passed the audio toggle checks.
+- The production UI assertion confirmed `CALIBRATION / 01—06`, the matching first instruction “Bring one hand into the camera frame.” and initial progress `0/6`.
+- The browser run was a post-deployment acceptance run; its deploy job was intentionally skipped. The successful production deployment is recorded separately above.
+
+## Physical-device limitation
+
+The final browser acceptance used a synthetic camera stream, and the automated state-machine tests used deterministic gesture frames. No physical Android handset was available to this execution, so a real-hand Android camera smoke test is not claimed. The code, CI and production deployment blockers are resolved; physical-device verification remains a separate final device check.
 
 ## Recovery
 
-Create a fresh branch from the latest `main`, read this checkpoint and `docs/DEPLOYMENT.md`, then run `npm ci && npm test && npm run lint && npm run build && npm run verify:build-assets`. Configure the four deployment secrets through the authorized GitHub settings, rerun the deployment workflow and inspect its logs. Do not place secrets in the repository. Do not modify the BeOnMeet Compose stack. If deployment fails, preserve the current Caddy backup and stop only the isolated AETHER container before restoring its previous image or release directory.
+For a future release, start from current `main`, read this checkpoint and `docs/DEPLOYMENT.md`, then run:
+
+```sh
+npm ci
+npm test
+npm run lint
+npm run build
+npm run verify:build-assets
+```
+
+Deploy using the dedicated BeOnMeet AETHER workflow with the intended AETHER ref. Keep deployment credentials in the authorized BeOnMeet repository secret store. Do not add AETHER to the BeOnMeet Compose stack or alter unrelated services.
