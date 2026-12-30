@@ -1,67 +1,35 @@
 # AETHER deployment
 
-## Preflight
+## Active production workflow
 
-The existing BeOnMeet repository uses Caddy and Docker Compose. AETHER is deployed as an independent static container and must not be added to BeOnMeet's compose file. Before rollout, inspect the host's available resources, ports and current reverse-proxy configuration. Keep a copy of the active proxy configuration for rollback.
+Production deployment is performed by the established BeOnMeet workflow:
 
-The included workflow uses the following repository secrets:
+- Repository: `hsdarestani/beonmeet`
+- Workflow: `.github/workflows/deploy-aether.yml`
+- Workflow name: **Deploy isolated AETHER service**
+- Target: `https://aether.smarbiz.sbs/`
 
-- `AETHER_DEPLOY_HOST`
-- `AETHER_DEPLOY_USER`
-- `AETHER_DEPLOY_SSH_KEY`
-- `AETHER_DEPLOY_PATH`, for example `/opt/aether`
+The workflow checks out the selected AETHER ref (default: `main`), runs the reproducible production build, uploads the release bundle, and deploys only the isolated AETHER Docker Compose service under `/opt/aether`. It configures and reloads the dedicated AETHER Nginx route and verifies the AETHER certificate, root page, MediaPipe model, WASM asset and running container. It does not modify the BeOnMeet Compose stack or unrelated virtual hosts.
 
-The server user needs Docker access. The workflow never receives or stores BeOnMeet credentials.
+Use the deployment credentials already configured in the BeOnMeet repository. Do not copy credentials into AETHER, print them in logs, or replace the established host authentication method.
 
-## Dedicated Caddy site block
+The AETHER repository's older `.github/workflows/deploy.yml` is not the active production route. Its historical run `52634410507` failed because its `AETHER_DEPLOY_HOST` setting was empty. Do not treat that run as a deployment receipt.
 
-Use the included `deploy/Caddyfile.aether` as a separate site block. The equivalent configuration is:
+## Verified production release — 2026-12-30
 
-```caddy
-aether.smarbiz.sbs {
-    encode zstd gzip
-    reverse_proxy 127.0.0.1:4180
-}
-```
+- AETHER production source: `b223684aa9841ec856d7d421cbb7e9f8721594f2`.
+- BeOnMeet deployment run: [52701894000, attempt 2](https://github.com/hsdarestani/beonmeet/actions/runs/52701894000) — success.
+- The dedicated certificate presented for SNI `aether.smarbiz.sbs` contains SAN `DNS:aether.smarbiz.sbs`.
+- Nginx configuration validation passed; the isolated AETHER container is running.
+- The production model endpoint matches the pinned 7,819,105-byte model with SHA-256 `fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1`; the WASM endpoint was also verified.
+- Post-deployment public Chromium acceptance: [run 52721633519](https://github.com/hsdarestani/beonmeet/actions/runs/52721633519) — success. It confirms the live six-step calibration header, first matching instruction, `0/6` initial progress, model readiness and audio toggle.
 
-Validate the complete active Caddy configuration before reloading it. Keep the existing BeOnMeet site block unchanged.
-
-## Host setup
-
-1. Create the isolated directory in `AETHER_DEPLOY_PATH`.
-2. Run the reproducible build. The build downloads the official Google MediaPipe Hand Landmarker float16 version 1 from `https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`, verifies SHA-256 `fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1`, and places it at `dist/models/hand_landmarker.task`.
-3. Build the image with `docker compose -f docker-compose.aether.yml build`.
-4. Start the isolated container with `docker compose -f docker-compose.aether.yml up -d`. Its only host binding is `127.0.0.1:4180:80`.
-5. Check `curl --fail http://127.0.0.1:4180/` and confirm the AETHER container is healthy or starting. Do not edit the existing BeOnMeet stack.
-6. Back up the active Caddy configuration, validate the full configuration and add the dedicated AETHER site block.
-7. Reload Caddy only after validation succeeds.
-8. Verify `curl -fsS https://aether.smarbiz.sbs/`, the JavaScript and CSS assets, the WASM asset and `https://aether.smarbiz.sbs/models/hand_landmarker.task`. Inspect the browser diagnostic panel afterward.
-
-## Deployment attempt on 2026-12-30
-
-Manual workflow run `52634410507` was dispatched from `main` at commit `525f5a79a1681cfc2419c7be329b00c9d1db06cc`. The build and packaging steps completed. The SSH upload step failed with:
-
-```
-ssh: Could not resolve hostname : Name or service not known
-scp: Connection closed
-```
-
-This indicates that `AETHER_DEPLOY_HOST` was empty or unavailable to the workflow. No SSH connection, container restart, Caddy change or BeOnMeet change is proven by this run. Populate the four deployment secrets through the authorized GitHub settings and rerun only after confirming the host and path.
-
-## Observed public state
-
-The HTTP endpoint currently returns the stock Nginx welcome page with HTTP 200 and a 615-byte HTML response. HTTPS currently returns HTTP 503 with:
-
-```
-upstream connect error or disconnect/reset before headers. reset reason: remote connection failure
-```
-
-The same HTTPS 503 is returned for `/models/hand_landmarker.task`. The domain and certificate route must be rechecked after the isolated container and dedicated Caddy site block are deployed. These responses do not demonstrate that AETHER is live.
+The repository's `deploy/Caddyfile.aether` is a legacy/proposed Caddy snippet; the verified production route is the dedicated Nginx configuration managed by the BeOnMeet workflow. Do not install both routes or change the shared BeOnMeet proxy configuration.
 
 ## Rollback
 
-Keep the previous image tag and the Caddy backup. If a release fails, stop only the AETHER container and restore the previous AETHER image or release directory. Remove only the dedicated AETHER Caddy site block if it was added for this release. Do not restart or modify shared BeOnMeet services.
+Use the BeOnMeet AETHER deployment workflow and inspect its run log before rollback. Preserve the previous AETHER image and release directory. If rollback is necessary, stop or restore only the isolated AETHER container and its dedicated Nginx route. Do not restart, reconfigure or remove shared BeOnMeet services.
 
 ## Physical-camera acceptance
 
-The execution environment has no physical camera and cannot certify real-device behavior. On each available target browser, verify camera permission, mirrored rendering, one-hand and two-hand tracking, 21 landmarks and handedness, calibration progression, Gesture Academy, gesture-based instrument selection, gesture switching, tracking-loss recovery, AudioContext recovery after backgrounding, portrait and landscape layouts, tracking-loss messaging, and actual sound generation for AETHER Strings, Air Piano, Air Drums, Theremin, Air Synth and Air Conductor. Record device and browser evidence before release.
+CI and public browser acceptance use deterministic gesture frames and a synthetic camera stream. They do not substitute for a physical handset test. On a real Android Chrome device, verify camera permission, mirrored hand landmarks, all six calibration gestures, all eight Academy gestures, final transitions, pinch-and-hold instrument selection, gesture switching, tracking-loss recovery and audio recovery after backgrounding. Record the device/browser version and evidence. Do not claim physical-device acceptance until that test is performed.
