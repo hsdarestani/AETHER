@@ -64,3 +64,40 @@ npm run verify:build-assets
 ```
 
 Deploy using the dedicated BeOnMeet AETHER workflow with the intended AETHER ref. Keep deployment credentials in the authorized BeOnMeet repository secret store. Do not add AETHER to the BeOnMeet Compose stack or alter unrelated services.
+
+
+## Gesture precision and Air Tap recovery — 2026-12-30
+
+### Confirmed causes
+
+- Pinch was classified from one frame with `pinchStrength > 0.72`; the threshold required the thumb/index gap to be less than about 17% of the wrist-to-middle-tip span and could flicker under depth/landmark noise.
+- Index extension used only wrist-to-joint radial distances, which was brittle when the hand was tilted toward the camera.
+- Swipe and final Air Tap depended on instantaneous wrist velocity from a single frame. A short movement could be missed between samples or fall below the hard-coded velocity threshold.
+- The front-camera video is mirrored and displayed with CSS `object-fit: cover`, but the landmark overlay and instrument hit-testing previously mapped normalized landmarks to the entire viewport without applying the same crop.
+- Mobile CSS displayed the instrument cards in two columns while the selection code divided the viewport into three columns. The selector also required a fixed number of frames rather than a stable dwell duration.
+
+### Fix merged
+
+- AETHER PR [#13](https://github.com/hsdarestani/AETHER/pull/13), merged commit `6617b1290f2c77ce5740b0b28d183f44455413a2`.
+- Pinch now uses a more forgiving confidence threshold, weighted depth distance and two-frame enter/release hysteresis.
+- Index extension now uses the finger joint angle and reach, with improved tolerance for camera/hand orientation.
+- Motion is estimated across a short multi-frame window and smoothed. Swipe and downward Air Tap are emitted as cooldown-protected gesture events rather than one-frame velocity comparisons.
+- The final Academy Air Tap step now advances from the explicit `airTap` event while the index is extended.
+- Camera landmarks and hit testing now share the exact mirrored `object-fit: cover` crop transform using the source video dimensions.
+- Instrument selection now uses the measured DOM rectangle and actual responsive CSS column count. The mobile 2-column/3-row grid maps all six cards correctly, with a 220 ms pinch dwell.
+- Piano, drums, synth and theremin use the same visible-screen coordinate transform. Two-hand Strings creation now retains both endpoints.
+- The local diagnostic panel exposes pinch confidence/state, index extension, Air Tap events and downward velocity.
+
+### Verification and production receipt
+
+- PR CI [52786874547](https://github.com/hsdarestani/AETHER/actions/runs/52786874547): success.
+- AETHER main CI [52787083063](https://github.com/hsdarestani/AETHER/actions/runs/52787083063): success.
+- BeOnMeet isolated production deployment [52787464008](https://github.com/hsdarestani/beonmeet/actions/runs/52787464008): success.
+- The deploy workflow checked out exact AETHER source commit `6617b1290f2c77ce5740b0b28d183f44455413a2`.
+- The isolated container and dedicated Nginx route were deployed and validated; the AETHER TLS certificate SAN was verified.
+- Public `index.html`, `models/hand_landmarker.task`, `wasm/vision_wasm_internal.wasm` and `wasm/vision_wasm_internal.js` all matched the built release.
+- The post-deployment Chromium job passed: the public app loaded the model/WASM assets with HTTP 200, synthetic camera video advanced, MediaPipe reported ready and audio controls worked.
+
+### Real Android device check
+
+The automated test suite covers deterministic motion trajectories, pinch hysteresis, index-joint geometry, camera crop mapping, mobile card hit targets and the complete onboarding-to-selection journey. The public Chromium test uses a synthetic camera stream; it does not simulate physical hand movement. A physical Android camera test is still required to certify the final Air Tap and pinch feel under the user's lighting, distance and device camera. The on-screen SYSTEM diagnostics can be used to see whether pinch confidence, index extension and Air Tap pulses are being emitted during that check.
