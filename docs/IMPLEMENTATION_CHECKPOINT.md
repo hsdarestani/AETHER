@@ -167,3 +167,15 @@ The starting branch was `main` at `15d5e6e9d38d242e79feeceaceae5ef706ee2359`. PR
 ### Remaining verification
 
 A real camera, real Android browser and real audio output were not available in this execution environment. Physical-device acceptance is pending. The owner procedure is to open the deployed URL on Android Chrome, grant camera and microphone permissions, complete the four calibration gestures, select each card by index-point plus pinch dwell, play every zone, switch instruments with an open-palm upward swipe, cover and uncover the camera, mute and unmute, and record the SYSTEM panel. Record device model, browser version, measured tracking FPS, inference latency and any missed or false events. Do not mark the instrument as physically accepted from synthetic tests alone.
+
+### Deployment evidence — 2026-12-31
+
+- AETHER recovery PR #15 merged as `fae4125400b813348476230c3d9c986828391f3b`. Its final head was `9bddda24b29d71e58c95eff400095441468dbafe` and AETHER CI run 39 (`53035445452`) passed.
+- BeOnMeet acceptance PR #77 merged as `2fb6fe8916ca10088def02f964915870cf09abd9`. It keeps the isolated deployment browser assertions aligned with the four-step recovery onboarding.
+- BeOnMeet isolated AETHER deployment run 19 (`53035958414`) completed successfully. The deployment job built the merged AETHER main branch, uploaded the release, rebuilt the isolated `aether` container, reloaded only the bound Nginx route, verified TLS, and compared the public release assets over HTTPS.
+- The public URL now returns the verified release. `index.html`, the 7,819,105-byte hand model with SHA-256 `fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1`, and the 11,153,617-byte vision WASM match the local build output.
+- The deployment browser job passed with Chromium's synthetic camera. It verified the entry screen, Persian toggle, camera-denial recovery, model readiness, video progress, four-step calibration copy, and audio toggle. This remains a browser automation result and does not replace a physical camera and speaker test.
+
+### Final physical acceptance status
+
+A real camera, real Android browser and real audio output were still unavailable in this execution environment. Physical-device acceptance remains pending. The owner procedure is to open the deployed URL on Android Chrome, grant camera and microphone permissions, complete the four calibration gestures, select each card by index-point plus pinch dwell, play every zone, switch instruments with an open-palm upward swipe, cover and uncover the camera, mute and unmute, and record the SYSTEM panel. Record device model, browser version, measured tracking FPS, inference latency and any missed or false events. Do not mark an instrument as physically accepted from synthetic tests alone.
