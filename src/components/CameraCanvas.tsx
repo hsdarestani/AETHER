@@ -73,6 +73,26 @@ export function CameraCanvas({ frame, drawLayer, showLandmarks = true, onVideo }
           }
         });
 
+        const pointer = points[8];
+        ctx.save();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = hand.airTap ? 'rgba(255,235,174,.98)' : 'rgba(235,252,255,.82)';
+        ctx.lineWidth = Math.max(1.5 * pixelRatio, width / 1000);
+        ctx.beginPath();
+        ctx.arc(pointer.x, pointer.y, 13 * pixelRatio, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(pointer.x - 19 * pixelRatio, pointer.y);
+        ctx.lineTo(pointer.x - 7 * pixelRatio, pointer.y);
+        ctx.moveTo(pointer.x + 7 * pixelRatio, pointer.y);
+        ctx.lineTo(pointer.x + 19 * pixelRatio, pointer.y);
+        ctx.moveTo(pointer.x, pointer.y - 19 * pixelRatio);
+        ctx.lineTo(pointer.x, pointer.y - 7 * pixelRatio);
+        ctx.moveTo(pointer.x, pointer.y + 7 * pixelRatio);
+        ctx.lineTo(pointer.x, pointer.y + 19 * pixelRatio);
+        ctx.stroke();
+        ctx.restore();
+
         const wrist = points[0];
         const gesture = hand.airTap ? 'AIR TAP' : hand.swipe ? 'SWIPE' : hand.pinch ? `PINCH ${Math.round(hand.pinchStrength * 100)}%` : hand.fist ? 'FIST' : hand.openPalm ? 'OPEN PALM' : hand.indexExtended ? 'INDEX' : 'TRACKING';
         ctx.shadowBlur = 0;

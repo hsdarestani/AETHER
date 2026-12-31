@@ -9,6 +9,8 @@ export interface GestureInstruction {
   readonly instruction: string;
   readonly faInstruction: string;
   readonly matches: (frame: GestureFrame) => boolean;
+  readonly stableMs?: number;
+  readonly pulse?: boolean;
 }
 
 export const calibrationSteps: readonly GestureInstruction[] = [
@@ -18,47 +20,35 @@ export const calibrationSteps: readonly GestureInstruction[] = [
     faTitle: 'یک دست',
     instruction: 'Bring one hand into the camera frame.',
     faInstruction: 'یک دست را وارد کادر دوربین کنید.',
-    matches: frame => frame.hands.length >= 1
-  },
-  {
-    id: 'both-hands',
-    title: 'Both hands',
-    faTitle: 'هر دو دست',
-    instruction: 'Bring both hands into the camera frame.',
-    faInstruction: 'هر دو دست را وارد کادر دوربین کنید.',
-    matches: frame => frame.hands.length >= 2
+    matches: frame => frame.hands.length >= 1,
+    stableMs: 180
   },
   {
     id: 'open-palm',
     title: 'Open palm',
     faTitle: 'کف دست باز',
-    instruction: 'Extend all four fingers into an open palm.',
-    faInstruction: 'هر چهار انگشت را باز کنید و کف دست را نشان دهید.',
-    matches: frame => frame.hands.some(hand => hand.openPalm)
-  },
-  {
-    id: 'fist',
-    title: 'Make a fist',
-    faTitle: 'مشت کردن',
-    instruction: 'Close one hand into a deliberate fist.',
-    faInstruction: 'یکی از دست‌ها را به شکل مشت ببندید.',
-    matches: frame => frame.hands.some(hand => hand.fist)
+    instruction: 'Show an open palm and hold it comfortably in the highlighted area.',
+    faInstruction: 'کف دست را باز کنید و در محدوده مشخص‌شده راحت نگه دارید.',
+    matches: frame => frame.hands.some(hand => hand.openPalm),
+    stableMs: 240
   },
   {
     id: 'pinch',
-    title: 'Pinch',
-    faTitle: 'نیشگون',
-    instruction: 'Bring your thumb and index finger together.',
-    faInstruction: 'انگشت شست و اشاره را به هم نزدیک کنید.',
-    matches: frame => frame.hands.some(hand => hand.pinch)
+    title: 'Pinch sensitivity',
+    faTitle: 'حساسیت نیشگون',
+    instruction: 'Touch your thumb and index finger together once.',
+    faInstruction: 'انگشت شست و اشاره را یک‌بار به هم برسانید.',
+    matches: frame => frame.hands.some(hand => hand.pinch),
+    stableMs: 80
   },
   {
-    id: 'hands-apart',
-    title: 'Hands apart',
-    faTitle: 'فاصله دو دست',
-    instruction: 'Move both hands apart until they are clearly separated.',
-    faInstruction: 'هر دو دست را از هم دور کنید تا فاصله مشخصی ایجاد شود.',
-    matches: frame => frame.hands.length >= 2 && handDistance(frame.hands[0], frame.hands[1]) > 0.22
+    id: 'air-tap',
+    title: 'Air tap',
+    faTitle: 'ضربه در هوا',
+    instruction: 'Tap downward once with your extended index finger.',
+    faInstruction: 'با انگشت اشاره باز، یک‌بار به سمت پایین ضربه بزنید.',
+    matches: frame => frame.hands.some(hand => hand.airTap === true),
+    pulse: true
   }
 ];
 
@@ -85,7 +75,8 @@ export const academySteps: readonly GestureInstruction[] = [
     faTitle: 'حرکت سریع',
     instruction: 'Move one hand quickly in any direction.',
     faInstruction: 'یکی از دست‌ها را در هر جهتی سریع حرکت دهید.',
-    matches: frame => frame.hands.some(hand => hand.swipe === true)
+    matches: frame => frame.hands.some(hand => hand.swipe === true),
+    pulse: true
   },
   {
     id: 'grab',
@@ -125,7 +116,8 @@ export const academySteps: readonly GestureInstruction[] = [
     faTitle: 'ضربه در هوا',
     instruction: 'Move your hand downward while keeping your index finger extended.',
     faInstruction: 'در حالی که انگشت اشاره باز است، دست را به سمت پایین حرکت دهید.',
-    matches: frame => frame.hands.some(hand => hand.airTap === true)
+    matches: frame => frame.hands.some(hand => hand.airTap === true),
+    pulse: true
   }
 ];
 
@@ -135,10 +127,11 @@ export interface OnboardingProgress {
   stage: OnboardingStage;
   calibrationStep: number;
   academyStep: number;
+  candidateSince: number | null;
 }
 
 export function createInitialOnboardingProgress(): OnboardingProgress {
-  return { stage: 'calibration', calibrationStep: 0, academyStep: 0 };
+  return { stage: 'calibration', calibrationStep: 0, academyStep: 0, candidateSince: null };
 }
 
 /**
@@ -146,31 +139,37 @@ export function createInitialOnboardingProgress(): OnboardingProgress {
  * a step index equal to the instruction count; the caller owns the short visual
  * completion pause before entering the next stage.
  */
-export function advanceOnboarding(progress: OnboardingProgress, frame: GestureFrame): OnboardingProgress {
+export function advanceOnboarding(progress: OnboardingProgress, frame: GestureFrame, now = frame.timestamp || 0): OnboardingProgress {
   if (progress.stage === 'calibration') {
     const activeStep = calibrationSteps[progress.calibrationStep];
-    if (!activeStep || !activeStep.matches(frame)) return progress;
-    return { ...progress, calibrationStep: progress.calibrationStep + 1 };
+    if (!activeStep || !activeStep.matches(frame)) return progress.candidateSince === null ? progress : { ...progress, candidateSince: null };
+    if (activeStep.pulse) return { ...progress, calibrationStep: progress.calibrationStep + 1, candidateSince: null };
+    const candidateSince = progress.candidateSince ?? now;
+    if (now - candidateSince < (activeStep.stableMs ?? 120)) return { ...progress, candidateSince };
+    return { ...progress, calibrationStep: progress.calibrationStep + 1, candidateSince: null };
   }
 
   if (progress.stage === 'academy') {
     const activeStep = academySteps[progress.academyStep];
-    if (!activeStep || !activeStep.matches(frame)) return progress;
-    return { ...progress, academyStep: progress.academyStep + 1 };
+    if (!activeStep || !activeStep.matches(frame)) return progress.candidateSince === null ? progress : { ...progress, candidateSince: null };
+    if (activeStep.pulse) return { ...progress, academyStep: progress.academyStep + 1, candidateSince: null };
+    const candidateSince = progress.candidateSince ?? now;
+    if (now - candidateSince < (activeStep.stableMs ?? 100)) return { ...progress, candidateSince };
+    return { ...progress, academyStep: progress.academyStep + 1, candidateSince: null };
   }
 
   return progress;
 }
 
 export function getNextOnboardingStage(progress: OnboardingProgress): OnboardingStage | null {
-  if (progress.stage === 'calibration' && progress.calibrationStep >= calibrationSteps.length) return 'academy';
+  if (progress.stage === 'calibration' && progress.calibrationStep >= calibrationSteps.length) return 'selector';
   if (progress.stage === 'academy' && progress.academyStep >= academySteps.length) return 'selector';
   return null;
 }
 
 export function enterNextOnboardingStage(progress: OnboardingProgress): OnboardingProgress {
   const nextStage = getNextOnboardingStage(progress);
-  return nextStage ? { ...progress, stage: nextStage } : progress;
+  return nextStage ? { ...progress, stage: nextStage, candidateSince: null } : progress;
 }
 
 export interface InstrumentSelectionBounds {
