@@ -179,3 +179,11 @@ A real camera, real Android browser and real audio output were not available in 
 ### Final physical acceptance status
 
 A real camera, real Android browser and real audio output were still unavailable in this execution environment. Physical-device acceptance remains pending. The owner procedure is to open the deployed URL on Android Chrome, grant camera and microphone permissions, complete the four calibration gestures, select each card by index-point plus pinch dwell, play every zone, switch instruments with an open-palm upward swipe, cover and uncover the camera, mute and unmute, and record the SYSTEM panel. Record device model, browser version, measured tracking FPS, inference latency and any missed or false events. Do not mark an instrument as physically accepted from synthetic tests alone.
+
+### Follow-up correction and final release — 2026-12-31
+
+- Review of the deployed code found that Strings still required the whole-hand swipe pulse even when the fingertip crossed a visible string. PR #16 removed that dependency and added a movement guard based on the fingertip trajectory. The optional Gesture Academy now shows a dedicated live demonstration for pinch, release, swipe, grab, hand distance, wrist angle and Air Tap.
+- PR #16 merged as `15f006ae52e36b2a92cefdc2a7f10e09307d46b5`. AETHER CI run 43 (`53037141275`) passed all repository checks.
+- BeOnMeet isolated deployment run 20 (`53037166615`) completed successfully after redeploying the merged AETHER main branch. Both the deployment job and the Chromium browser job passed.
+- The live bundle now serves `assets/index-DDRWLojN.js`. Its `index.html`, pinned hand model and vision WASM match the local recovery build byte-for-byte. The live model remains 7,819,105 bytes with SHA-256 `fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1`, and the live WASM remains 11,153,617 bytes.
+
