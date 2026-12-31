@@ -231,7 +231,9 @@ function App() {
           if (!hand.indexExtended) return false;
           const current = screenPoint(hand);
           const previous = previousIndexRef.current.get(hand.id ?? `${hand.handedness}-${index}`) ?? current;
-          return hand.swipe === true && segmentSegmentDistance(previous, current, a, b) <= Math.max(18, Math.min(width, height) * .028);
+          const crossed = segmentSegmentDistance(previous, current, a, b) <= Math.max(18, Math.min(width, height) * .028);
+          const fingertipSpeed = Math.hypot(hand.indexVelocity.x, hand.indexVelocity.y);
+          return crossed && (hand.swipe === true || fingertipSpeed >= .12);
         });
         if (hit) triggerOnce(`string-${index}`, 145, () => audio.note(48 + Math.round((1 - Math.hypot(line.a.x - line.b.x, line.a.y - line.b.y)) * 30), .72, 'strings', .8));
       });
@@ -378,12 +380,19 @@ function GestureDemo({ id, t }: { id: string; t: (en: string, fa: string) => str
     'one-hand': ['SHOW ONE HAND', 'یک دست را نشان دهید'],
     'open-palm': ['HOLD OPEN PALM', 'کف دست باز را نگه دارید'],
     pinch: ['TOUCH THUMB + INDEX', 'شست و اشاره را به هم برسانید'],
+    release: ['OPEN THE PINCH', 'نیشگون را باز کنید'],
+    swipe: ['MOVE QUICKLY', 'سریع حرکت دهید'],
+    grab: ['CLOSE A FIST', 'یک مشت ببندید'],
+    'hand-distance': ['MOVE HANDS APART', 'دست‌ها را از هم دور کنید'],
+    'wrist-angle': ['TILT YOUR WRIST', 'مچ را بچرخانید'],
     'air-tap': ['TAP DOWN ONCE', 'یک‌بار به پایین ضربه بزنید']
   };
   const [en, fa] = labels[id] ?? labels['one-hand'];
+  const handIcon = id === 'pinch' ? '🤏' : id === 'release' ? '🖐' : id === 'grab' ? '✊' : id === 'air-tap' ? '☝︎' : id === 'hand-distance' ? '👐' : id === 'wrist-angle' ? '🤚' : '🖐';
+  const motionIcon = id === 'air-tap' ? '↓' : id === 'swipe' ? '→' : id === 'pinch' ? '·' : id === 'release' ? '↗' : id === 'hand-distance' ? '↔' : id === 'wrist-angle' ? '↻' : id === 'grab' ? '•' : '◌';
   return <div className={`gesture-demo gesture-demo-${id}`} aria-label={t(en, fa)}>
-    <span className="demo-hand" aria-hidden="true">{id === 'pinch' ? '🤏' : id === 'air-tap' ? '☝︎' : '🖐'}</span>
-    <span className="demo-motion" aria-hidden="true">{id === 'air-tap' ? '↓' : id === 'pinch' ? '·' : '◌'}</span>
+    <span className="demo-hand" aria-hidden="true">{handIcon}</span>
+    <span className="demo-motion" aria-hidden="true">{motionIcon}</span>
     <small>{t(en, fa)}</small>
   </div>;
 }
@@ -395,6 +404,7 @@ function Academy({ step, frame, t, onSkip }: { step:number; frame:GestureFrame|n
     <div className="panel-kicker">GESTURE ACADEMY / {String(Math.min(step + 1, total)).padStart(2,'0')}—{String(total).padStart(2,'0')}</div>
     <h2>{t(item.title, item.faTitle)}</h2>
     <p>{t(item.instruction, item.faInstruction)}</p>
+    <GestureDemo id={item.id} t={t} />
     <StepProgress step={step} total={total} label={t('ACADEMY PROGRESS', 'پیشرفت آموزش حرکت‌ها')} />
     <GestureFeedback frame={frame} instruction={step < total ? item : undefined} complete={step >= total} t={t} />
     <div className="gesture-orbit"><span className="orbit-dot" /><span className="orbit-dot second" /></div>
