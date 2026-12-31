@@ -49,3 +49,7 @@ Video frames are passed from the local `<video>` element to the local MediaPipe 
 ## Deployment
 
 See `docs/DEPLOYMENT.md` for a deployment that stays isolated from the existing BeOnMeet services. The repository workflow expects `AETHER_DEPLOY_HOST`, `AETHER_DEPLOY_USER`, `AETHER_DEPLOY_SSH_KEY` and `AETHER_DEPLOY_PATH` secrets. It builds a static container and serves it independently on port 4180, with a reverse-proxy snippet for `aether.smarbiz.sbs`.
+
+## Functional recovery diagnostics
+
+Open **SYSTEM** during the experience to inspect tracking FPS, inference latency, stable hand identity, pinch confidence, active instrument zone and the last audio event. The local recognizer also accepts prerecorded landmark trajectories through `GestureEngine.ingestLandmarks`, which is used by the regression suite. This path does not claim to replace a physical camera test.

@@ -136,3 +136,34 @@ Two owner-provided Android screen recordings were reviewed.
 - Deployment checked out exact AETHER source commit `a45820af61557f83025add0df8878f24d769cf8b`; the isolated container and dedicated Nginx route were validated, and public HTML, MediaPipe model and WASM assets were verified.
 
 A fresh physical Android recording after this deployment is still needed to confirm the improvement under the owner's actual camera and lighting. The synthetic-camera browser acceptance validates the public app/model/WASM loading and application flow, not physical fingertip biomechanics.
+
+## Functional recovery milestone — 2026-12-31
+
+### Confirmed baseline
+
+The starting branch was `main` at `15d5e6e9d38d242e79feeceaceae5ef706ee2359`. PRs #13 and #14 were already merged and their fixes were present. They addressed pinch hysteresis, short-window swipe and Air Tap detection, object-fit crop mapping, mobile card targeting, fingertip Air Tap sampling and the 640×480 mobile capture cap. Their CI and production receipts remain valid historical evidence. They did not provide physical-camera acceptance.
+
+### Recovery changes on `recovery/functional-gesture-engine`
+
+- Added a time-based gesture pipeline with stable hand identities that match by handedness and palm position, then retain the track through brief occlusion and handedness jitter.
+- Added hand-scale-normalized pinch, swipe and Air Tap thresholds. Pinch entry and release now use elapsed-time hysteresis, so threshold behavior is independent of inference FPS.
+- Added adaptive calibration data for observed palm scale, comfortable camera area, pinch margins and motion scale. Calibration observes real frames and is finalized only after the user performs the displayed gestures.
+- Shortened mandatory onboarding to four real steps. Gesture Academy remains available from the selector and can be skipped without blocking the instrument array. No state transition fakes a successful gesture.
+- Added meaningful animated gesture demonstrations, live feedback, retry for hand-model initialization, and a monotonic frame sequence for transient event processing.
+- Guarded the inference loop against duplicate starts and stale video frames. Added adaptive mobile scheduling, GPU-to-CPU initialization fallback, per-frame error recovery and inference-latency diagnostics.
+- Added shared screen-space geometry for piano keys, drum zones, synth zones and string segment crossing. Drawing and hit testing now use the same visible rectangles and mirrored `object-fit: cover` transform.
+- Air Strings now detects fingertip path crossings of the displayed string. Air Piano and Air Drums reject taps outside their visible zones. Theremin supports one-hand and two-hand control. Air Synth sustains pinch-controlled voices and releases them on pinch loss. Air Conductor updates tempo and intensity while its scheduler is already running.
+- Audio now tracks active voices, sustained synth voices, conductor timers and last audio events. Switching, tracking loss, mute and unmount cleanup stop active voices and timers.
+- Added a local diagnostic panel for tracking FPS, inference latency, hand identity, gesture confidence, active zone and last audio event.
+
+### Automated evidence
+
+- `npm test` passes 24 tests across gesture mathematics, onboarding, geometry, calibration, audio intent and raw-landmark camera-to-gesture ingestion.
+- `npm run lint` passes.
+- `npm run build` passes with the pinned MediaPipe model and local WASM assets.
+- `npm run verify:build-assets` passes. The model remains 7,819,105 bytes with SHA-256 `fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1`.
+- The raw-landmark acceptance test confirms the production recognizer keeps one hand identity across a handedness change and emits a fingertip Air Tap pulse from a trajectory. Geometry tests cover piano, drums, synth and string crossing. Audio tests verify event reporting and safe cleanup without pretending that a Node test is a physical speaker test.
+
+### Remaining verification
+
+A real camera, real Android browser and real audio output were not available in this execution environment. Physical-device acceptance is pending. The owner procedure is to open the deployed URL on Android Chrome, grant camera and microphone permissions, complete the four calibration gestures, select each card by index-point plus pinch dwell, play every zone, switch instruments with an open-palm upward swipe, cover and uncover the camera, mute and unmute, and record the SYSTEM panel. Record device model, browser version, measured tracking FPS, inference latency and any missed or false events. Do not mark the instrument as physically accepted from synthetic tests alone.

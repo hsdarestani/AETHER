@@ -10,6 +10,10 @@ export interface HandSample {
   timestamp: number;
 }
 export interface TrackedHand extends HandSample {
+  /** Stable identity assigned by the tracker. It survives brief occlusion and handedness jitter. */
+  id?: string;
+  /** Scale of the visible palm in normalized camera coordinates. */
+  scale?: number;
   /** Wrist/palm motion, used for whole-hand swipes and spatial control. */
   velocity: Point3D;
   /** Index fingertip motion, used for taps and percussive actions. */
@@ -35,10 +39,25 @@ export interface GestureFrame {
   videoWidth?: number;
   videoHeight?: number;
   error?: string;
+  /** Monotonic frame sequence. Consumers can process transient pulses without relying on React renders. */
+  sequence?: number;
+  /** Time spent in MediaPipe inference for this frame. */
+  inferenceLatencyMs?: number;
 }
 export interface CalibrationState {
   step: number;
   complete: boolean;
+}
+
+export interface CalibrationProfile {
+  handScale: number;
+  center: { x: number; y: number };
+  radius: { x: number; y: number };
+  pinchEnter: number;
+  pinchRelease: number;
+  motionScale: number;
+  samples: number;
+  calibratedAt: number;
 }
 export interface InstrumentDefinition {
   id: InstrumentId;

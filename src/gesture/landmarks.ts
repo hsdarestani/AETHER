@@ -18,6 +18,15 @@ function gestureDistance(a: Point3D, b: Point3D) {
   return Math.hypot(a.x - b.x, a.y - b.y, (a.z - b.z) * 0.55);
 }
 
+/** A perspective-tolerant palm measurement used to normalize spatial gestures. */
+export function handScale(points: Point3D[]): number {
+  const wrist = points[WRIST];
+  const middleMcp = points[9];
+  const palmWidth = points[INDEX_MCP] && points[17] ? distance(points[INDEX_MCP], points[17]) : 0;
+  if (!wrist || !middleMcp) return Math.max(palmWidth, 0.16);
+  return Math.max((distance(wrist, middleMcp) + palmWidth) * 0.5, 0.08);
+}
+
 export function pinchStrength(points: Point3D[]): number {
   const thumb = points[THUMB_TIP];
   const index = points[INDEX_TIP];
@@ -29,6 +38,8 @@ export interface PinchLatchState {
   active: boolean;
   enterFrames: number;
   releaseFrames: number;
+  enterSince?: number;
+  releaseSince?: number;
 }
 
 /** Two-frame hysteresis prevents a real pinch flickering on landmark jitter. */
@@ -50,6 +61,32 @@ export function updatePinchState(
   return releaseFrames >= stableFrames
     ? { active: false, enterFrames: 0, releaseFrames: 0 }
     : { ...state, enterFrames: 0, releaseFrames };
+}
+
+/** Time-based hysteresis for variable-FPS camera streams. */
+export function updatePinchStateTimed(
+  state: PinchLatchState,
+  strength: number,
+  now: number,
+  enterThreshold = 0.58,
+  releaseThreshold = 0.42,
+  stableMs = 58
+): PinchLatchState {
+  if (!state.active) {
+    if (strength >= enterThreshold) {
+      const enterSince = state.enterSince ?? now;
+      if (now - enterSince >= stableMs) return { active: true, enterFrames: 0, releaseFrames: 0 };
+      return { ...state, enterSince, enterFrames: state.enterFrames + 1, releaseFrames: 0 };
+    }
+    return { ...state, enterSince: undefined, enterFrames: 0, releaseFrames: 0 };
+  }
+
+  if (strength <= releaseThreshold) {
+    const releaseSince = state.releaseSince ?? now;
+    if (now - releaseSince >= stableMs) return { active: false, enterFrames: 0, releaseFrames: 0 };
+    return { ...state, releaseSince, releaseFrames: state.releaseFrames + 1, enterFrames: 0 };
+  }
+  return { ...state, releaseSince: undefined, releaseFrames: 0, enterFrames: 0 };
 }
 
 export function fingerExtended(points: Point3D[], tip: number, pip: number): boolean {
@@ -145,16 +182,20 @@ export function detectDownwardAirTap(
   samples: MotionSample[],
   now: number,
   indexIsExtended: boolean,
-  lastTriggeredAt = Number.NEGATIVE_INFINITY
+  lastTriggeredAt = Number.NEGATIVE_INFINITY,
+  scale = 0.3,
+  sensitivity = 1
 ): boolean {
   if (!indexIsExtended || now - lastTriggeredAt < 340) return false;
   const motion = estimateMotion(samples, now, 160);
   const downwardSpeed = motion.velocity.y;
   const horizontalAllowance = Math.max(0.13, motion.delta.y * 2.4);
+  const normalizedScale = clamp(scale, 0.12, 0.55);
+  const minDelta = 0.16 * normalizedScale / clamp(sensitivity, 0.72, 1.65);
   return motion.durationMs >= 60
     && motion.durationMs <= 260
-    && motion.delta.y >= 0.045
-    && downwardSpeed >= 0.25
+    && motion.delta.y >= minDelta
+    && downwardSpeed >= minDelta * 1000 / Math.max(motion.durationMs, 1) * 0.72
     && Math.abs(motion.delta.x) <= horizontalAllowance;
 }
 
@@ -162,13 +203,17 @@ export function detectDownwardAirTap(
 export function detectSwipe(
   samples: MotionSample[],
   now: number,
-  lastTriggeredAt = Number.NEGATIVE_INFINITY
+  lastTriggeredAt = Number.NEGATIVE_INFINITY,
+  scale = 0.3,
+  sensitivity = 1
 ): boolean {
   if (now - lastTriggeredAt < 360) return false;
   const motion = estimateMotion(samples, now, 145);
+  const normalizedScale = clamp(scale, 0.12, 0.55);
+  const minDelta = 0.34 * normalizedScale / clamp(sensitivity, 0.72, 1.65);
   return motion.durationMs >= 60
-    && Math.hypot(motion.delta.x, motion.delta.y) >= 0.085
-    && Math.hypot(motion.velocity.x, motion.velocity.y) >= 0.48;
+    && Math.hypot(motion.delta.x, motion.delta.y) >= minDelta
+    && Math.hypot(motion.velocity.x, motion.velocity.y) >= minDelta * 1000 / Math.max(motion.durationMs, 1) * 0.42;
 }
 
 export function hasSwipe(hand: TrackedHand, axis: 'x' | 'y', direction: -1 | 1, threshold = 0.55): boolean {
